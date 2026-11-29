@@ -34,12 +34,12 @@ namespace NUnit.Engine.TestHelpers
                 }
                 else
                 {
-                    engine.Initialize();
-                    var extensions = engine.Services.GetService<ExtensionService>();
+                    // The directory holding the .addins file is given to the engine
+                    // before it starts, so its launcher is installed with the rest.
                     string launcher = Directory.GetFiles(args[2], "nunit-agent-launcher-*.dll").Single();
                     File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "test-server.addins"), launcher);
-                    extensions.FindExtensionAssemblies(Environment.CurrentDirectory);
-                    extensions.InstallExtensions();
+                    engine.ExtensionDirectories.Add(Environment.CurrentDirectory);
+                    engine.Initialize();
                     var agency = engine.Services.GetService<TestAgentService>();
                     provider = new ObservedProvider(agency, engine.Services.GetService<LocalProcessAgentProvider>(), Path.GetDirectoryName(args[1])!);
                 }

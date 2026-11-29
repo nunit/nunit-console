@@ -93,5 +93,55 @@ namespace NUnit.Engine
             Assert.That(logger.TraceLevel, Is.EqualTo(level));
             Assert.That(logger.EchoToConsole, Is.False);
         }
+
+        // Most loggers are static fields, created with the default level before the
+        // trace is initialized. They must follow the level the trace is given later.
+        // See nunit/nunit-console#1976.
+        [TestCaseSource(nameof(LEVELS))]
+        public void LoggerWithDefaultLevelFollowsTraceLevelSetLater(InternalTraceLevel traceLevel)
+        {
+            var logWriter = new StringWriter();
+            var traceWriter = new InternalTraceWriter(logWriter);
+            var logger = traceWriter.GetLogger("MyLogger", InternalTraceLevel.Default, false);
+
+            traceWriter.Initialize(traceLevel);
+            logger.Error("error message");
+            logger.Debug("debug message");
+
+            Assert.That(logger.TraceLevel, Is.EqualTo(traceLevel));
+            Assert.That(logWriter.ToString(), Does.Contain("error message"));
+            if (traceLevel >= InternalTraceLevel.Debug)
+                Assert.That(logWriter.ToString(), Does.Contain("debug message"));
+            else
+                Assert.That(logWriter.ToString(), Does.Not.Contain("debug message"));
+        }
+
+        [TestCase(InternalTraceLevel.Default, TestName = "LoggerWithDefaultLevelWritesNothingBeforeTraceIsInitialized")]
+        [TestCase(InternalTraceLevel.Off, TestName = "LoggerWithDefaultLevelWritesNothingWhenTraceIsOff")]
+        public void LoggerWithDefaultLevelWritesNothing(InternalTraceLevel traceLevel)
+        {
+            var logWriter = new StringWriter();
+            var traceWriter = new InternalTraceWriter(logWriter);
+            var logger = traceWriter.GetLogger("MyLogger", InternalTraceLevel.Default, false);
+
+            if (traceLevel != InternalTraceLevel.Default)
+                traceWriter.Initialize(traceLevel);
+            logger.Error("error message");
+
+            Assert.That(logWriter.ToString(), Is.Empty);
+        }
+
+        [Test]
+        public void LoggerWithExplicitLevelIgnoresTraceLevel()
+        {
+            var logWriter = new StringWriter();
+            var traceWriter = new InternalTraceWriter(logWriter);
+            var logger = traceWriter.GetLogger("MyLogger", InternalTraceLevel.Error, false);
+
+            traceWriter.Initialize(InternalTraceLevel.Debug);
+            logger.Debug("debug message");
+
+            Assert.That(logWriter.ToString(), Is.Empty);
+        }
     }
 }

@@ -46,8 +46,6 @@ namespace NUnit.ConsoleRunner
         private const string INDENT8 = "        ";
         private const string INDENT10 = "          ";
 
-        private const string NUNIT_EXTENSION_DIRECTORIES = "NUNIT_EXTENSION_DIRECTORIES";
-
         public static readonly int OK = 0;
         public static readonly int INVALID_ARG = -1;
         public static readonly int INVALID_ASSEMBLY = -2;
@@ -73,19 +71,11 @@ namespace NUnit.ConsoleRunner
             Guard.ArgumentNotNull(_options = options);
             Guard.ArgumentNotNull(_outWriter = writer);
 
-            // NOTE: Accessing Services triggers the engine to initialize all services
+            // NOTE: Accessing Services triggers the engine to initialize all services,
+            // which installs extensions, including those in the engine's ExtensionDirectories.
+            // Program adds the --extensionDirectory values to those before initializing it.
             _extensionService = _engine.Services.GetService<IExtensionService>();
             Guard.OperationValid(_extensionService is not null, "Internal Error: ExtensionService was not found");
-
-            var extensionPath = Environment.GetEnvironmentVariable(NUNIT_EXTENSION_DIRECTORIES);
-            if (!string.IsNullOrEmpty(extensionPath))
-                foreach (string extensionDirectory in extensionPath.Split(PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-                    _extensionService.FindExtensionAssemblies(extensionDirectory);
-
-            foreach (string extensionDirectory in _options.ExtensionDirectories)
-                _extensionService.FindExtensionAssemblies(extensionDirectory);
-
-            _extensionService.InstallExtensions();
 
             _resultService = _engine.Services.GetService<IResultService>();
             Guard.OperationValid(_resultService is not null, "Internal Error: ResultService was not found");

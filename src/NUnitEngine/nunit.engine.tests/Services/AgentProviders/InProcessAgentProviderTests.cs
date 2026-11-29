@@ -56,11 +56,8 @@ namespace NUnit.Engine.Services
             var extensionService = new ExtensionService();
             context.Add(extensionService);
             context.Add(_provider);
+            // Starting the ExtensionService finds and installs all extensions.
             context.ServiceManager.StartServices();
-
-            // As in ConsoleRunner: StartServices only locates candidate assemblies;
-            // extensions are not attached to their extension points until installed.
-            extensionService.InstallExtensions();
         }
 
         [TearDown]

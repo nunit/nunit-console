@@ -113,6 +113,21 @@ namespace NUnit.ConsoleRunner
 
                 using (TestEngine engine = new TestEngine())
                 {
+                    // Configure the engine before initializing it. Initialization sets up
+                    // the internal trace and installs extensions, and later changes to these
+                    // settings have no effect (nunit/nunit-console#1976).
+                    if (Options.WorkDirectory is not null)
+                        engine.WorkDirectory = Options.WorkDirectory;
+
+#if NETFRAMEWORK
+                    engine.InternalTraceLevel = (InternalTraceLevel)Enum.Parse(typeof(InternalTraceLevel), Options.InternalTraceLevel);
+#else
+                    engine.InternalTraceLevel = Enum.Parse<InternalTraceLevel>(Options.InternalTraceLevel);
+#endif
+
+                    foreach (string extensionDirectory in Options.ExtensionDirectories)
+                        engine.ExtensionDirectories.Add(extensionDirectory);
+
                     engine.Initialize();
 
                     // Perform additional validation checks that requre the engine
@@ -143,15 +158,6 @@ namespace NUnit.ConsoleRunner
                         WriteErrorMessage($"The {Options.RuntimeFramework} runtime is not available on this machine");
                         return false;
                     }
-
-                    if (Options.WorkDirectory is not null)
-                        engine.WorkDirectory = Options.WorkDirectory;
-
-#if NETFRAMEWORK
-                    engine.InternalTraceLevel = (InternalTraceLevel)Enum.Parse(typeof(InternalTraceLevel), Options.InternalTraceLevel);
-#else
-                    engine.InternalTraceLevel = Enum.Parse<InternalTraceLevel>(Options.InternalTraceLevel);
-#endif
 
                     try
                     {
