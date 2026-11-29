@@ -1,7 +1,10 @@
 ﻿// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
+using System.Xml;
+using NUnit.Common;
 using NUnit.Framework;
 using NSubstitute;
 using NUnit.Engine.Services;
@@ -186,6 +189,155 @@ namespace NUnit.Engine.Runners
 
             Assert.That(_masterTestRunner.IsTestRunning, Is.False);
             Assert.That(() => _masterTestRunner.Explore(TestFilter.Empty), Throws.Nothing);
+        }
+
+        private const string START_ASSEMBLY = "<start-suite type='Assembly' id='1' name='test.dll' fullname='test.dll' />";
+        private const string START_HUNG_TEST = "<start-test id='2' name='Hangs' fullname='Tests.Hangs' />";
+        private const string START_PASSING_TEST = "<start-test id='3' name='Passes' fullname='Tests.Passes' />";
+        private const string END_PASSING_TEST = "<test-case id='3' name='Passes' fullname='Tests.Passes' result='Passed' />";
+
+        [Test]
+        public void ForcedStopSendsCancelledEventsForItemsInProgress()
+        {
+            var events = new EventCollector();
+            var forced = new ManualResetEventSlim();
+            _engineRunner.When(r => r.ForcedStop()).Do(_ => forced.Set());
+            StubRun(listener =>
+            {
+                SendEvents(listener, START_ASSEMBLY, START_HUNG_TEST, START_PASSING_TEST, END_PASSING_TEST);
+                forced.Wait(WAIT_TIMEOUT);
+            });
+
+            var testRun = _masterTestRunner.RunAsync(events, TestFilter.Empty);
+            Assert.That(WaitForEvent(events, "start-test"), "The run did not start");
+            _masterTestRunner.ForcedStop();
+            Assert.That(testRun.Wait(WAIT_TIMEOUT), "Run did not complete");
+
+            var names = events.Names;
+            Assert.That(events.Find("test-case", "2")?.GetAttribute("label"), Is.EqualTo("Cancelled"));
+            Assert.That(events.Find("test-suite", "1")?.GetAttribute("label"), Is.EqualTo("Cancelled"));
+            Assert.That(names.FindAll(n => n == "test-case"), Has.Count.EqualTo(2), "Only the hung test gets a second test-case event");
+            Assert.That(names.FindAll(n => n == "test-run"), Has.Count.EqualTo(1));
+            Assert.That(names[names.Count - 1], Is.EqualTo("test-run"));
+            Assert.That(names.IndexOf("test-suite"), Is.LessThan(names.IndexOf("test-run")));
+        }
+
+        [Test]
+        public void NoCancelledEventsWithoutForcedStop()
+        {
+            var events = new EventCollector();
+            StubRun(listener => SendEvents(listener, START_ASSEMBLY, START_HUNG_TEST));
+
+            _masterTestRunner.Run(events, TestFilter.Empty);
+
+            Assert.That(events.Names, Is.EqualTo(EventsWithoutCancellation));
+        }
+
+        private static readonly string[] EventsWithoutCancellation = { "start-run", "start-suite", "start-test", "test-run" };
+
+        [Test]
+        public void RunTimeoutForcesStopWhenRequestStopIsIgnored()
+        {
+            var forced = new ManualResetEventSlim();
+            _engineRunner.When(r => r.ForcedStop()).Do(_ => forced.Set());
+            StubRun(_ => forced.Wait(WAIT_TIMEOUT));
+
+            using (var runner = CreateRunnerWithTimeout(200))
+            {
+                runner.Run(null, TestFilter.Empty);
+
+                _engineRunner.Received().RequestStop();
+                Assert.That(forced.IsSet, "ForcedStop was not called");
+            }
+        }
+
+        [Test]
+        public void RunTimeoutDoesNotForceStopWhenRunStopsOnRequest()
+        {
+            var requested = new ManualResetEventSlim();
+            _engineRunner.When(r => r.RequestStop()).Do(_ => requested.Set());
+            StubRun(_ => requested.Wait(WAIT_TIMEOUT));
+
+            using (var runner = CreateRunnerWithTimeout(200))
+            {
+                runner.Run(null, TestFilter.Empty);
+                Thread.Sleep(500);
+
+                Assert.That(requested.IsSet, "RequestStop was not called");
+                _engineRunner.DidNotReceive().ForcedStop();
+            }
+        }
+
+        [Test]
+        public void RunTimeoutDoesNotFireAfterRunCompletes()
+        {
+            StubRun(_ => { });
+
+            using (var runner = CreateRunnerWithTimeout(200))
+            {
+                runner.Run(null, TestFilter.Empty);
+                Thread.Sleep(500);
+
+                _engineRunner.DidNotReceive().RequestStop();
+                _engineRunner.DidNotReceive().ForcedStop();
+            }
+        }
+
+        private MasterTestRunner CreateRunnerWithTimeout(int timeout)
+        {
+            var package = new TestPackage("test.dll");
+            package.AddSetting(SettingDefinitions.TestRunTimeout.WithValue(timeout), true);
+            return new MasterTestRunner(_services, package) { StopWaitTimeout = 200 };
+        }
+
+        // Stubs the engine runner's Run to call the action with the
+        // listener it was given, then return an empty result.
+        private void StubRun(Action<ITestEventListener> action)
+        {
+            _engineRunner.Run(Arg.Any<ITestEventListener>(), Arg.Any<TestFilter>())
+                .Returns(call =>
+                {
+                    action(call.ArgAt<ITestEventListener>(0));
+                    return new TestEngineResult();
+                });
+        }
+
+        private static void SendEvents(ITestEventListener listener, params string[] reports)
+        {
+            foreach (var report in reports)
+                listener.OnTestEvent(report);
+        }
+
+        private static bool WaitForEvent(EventCollector events, string name)
+        {
+            return SpinWait.SpinUntil(() => events.Names.Contains(name), WAIT_TIMEOUT);
+        }
+
+        private sealed class EventCollector : ITestEventListener
+        {
+            private readonly List<XmlNode> _events = new List<XmlNode>();
+
+            public List<string> Names
+            {
+                get
+                {
+                    lock (_events)
+                        return _events.ConvertAll(e => e.Name);
+                }
+            }
+
+            public XmlNode? Find(string name, string id)
+            {
+                lock (_events)
+                    return _events.FindLast(e => e.Name == name && e.GetAttribute("id") == id);
+            }
+
+            public void OnTestEvent(string report)
+            {
+                var node = XmlHelper.CreateXmlNode(report);
+                lock (_events)
+                    _events.Add(node);
+            }
         }
 
         /// <summary>

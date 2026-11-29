@@ -55,6 +55,10 @@ namespace NUnit.Engine.Runners
 
         private const int WAIT_FOR_CANCEL_TO_COMPLETE = 5000;
 
+        // How long a run timeout waits for RequestStop to work before
+        // calling ForcedStop. Settable so tests don't have to wait.
+        internal int StopWaitTimeout { get; set; } = WAIT_FOR_CANCEL_TO_COMPLETE;
+
         public MasterTestRunner(IServiceLocator services, TestPackage package)
         {
             Guard.ArgumentNotNull(services);
@@ -104,6 +108,13 @@ namespace NUnit.Engine.Runners
         // Non-zero while a run is in progress. Set and cleared with
         // Interlocked so two concurrent Run calls can't both start.
         private int _runInProgress;
+
+        // Set when ForcedStop is called during a run, so the run reports
+        // items that never finished as cancelled.
+        private volatile bool _forcedStopRequested;
+
+        // Set whenever no run is in progress. A run timeout waits on it.
+        private readonly ManualResetEventSlim _runCompleted = new ManualResetEventSlim(true);
 
         /// <summary>
         /// Get a flag indicating whether a test is running
@@ -203,42 +214,22 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public void RequestStop() => _engineRunner?.RequestStop();
 
+        /// <summary>
+        /// Force the ongoing test run to stop. Lower-level runners kill agent
+        /// processes where they can. When the run returns, any tests or suites
+        /// that never reported completion are reported as cancelled. If no test
+        /// is running, the call is passed on but has no effect here.
+        /// </summary>
         public void ForcedStop()
         {
-            if (_engineRunner is not null)
-            {
-                _engineRunner.ForcedStop();
+            if (_engineRunner is null)
+                return;
 
-#if USE_WORK_ITEM_TRACKER
-                // Framework drivers should handle ForcedStop() by cancelling all tests and notifying
-                // us of the completion of any tests that were running. However, this feature
-                // may be absent in some frameworks or may be broken and we may not pass on the
-                // notifications needed by some runners. In fact, such a bug is present in the
-                // NUnit framework through release 3.12 and motivated the following code.
-                //
-                // We try to make up for the potential problem here by notifying the listeners
-                // of the completion of every pending WorkItem, that is, one that started but
-                // never sent a completion event.
+            // Set before the stop, since the run may return as soon as it happens.
+            if (IsTestRunning)
+                _forcedStopRequested = true;
 
-                if (!_workItemTracker.WaitForCompletion(WAIT_FOR_CANCEL_TO_COMPLETE))
-                {
-                    _workItemTracker.SendPendingTestCompletionEvents(_eventDispatcher);
-
-                    // Indicate we are no longer running
-                    EndRun();
-
-                    // Signal completion of the run
-                    _eventDispatcher.OnTestEvent($"<test-run id='{TestPackage.ID}' result='Failed' label='Cancelled' />");
-
-                    // Since we were not notified of the completion of some items, we can't trust
-                    // that they were actually stopped by the framework. To make sure nothing is
-                    // left running, we unload the tests. By unloading only the lower-level engine
-                    // runner and not the MasterTestRunner itself, we allow the tests to be loaded
-
-                    _engineRunner.Unload();
-                }
-#endif
-            }
+            _engineRunner.ForcedStop();
         }
 
         /// <summary>
@@ -271,8 +262,13 @@ namespace NUnit.Engine.Runners
         {
             if (!_disposed)
             {
-                if (disposing && _engineRunner is not null)
-                    _engineRunner.Dispose();
+                if (disposing)
+                {
+                    StopRunTimer();
+
+                    if (_engineRunner is not null)
+                        _engineRunner.Dispose();
+                }
 
                 _disposed = true;
             }
@@ -458,22 +454,33 @@ namespace NUnit.Engine.Runners
             return GetEngineRunner().CountTestCases(filter);
         }
 
-        /// <summary>
-        /// Run the tests in the loaded TestPackage and return a test result. The tests
-        /// are run synchronously and the listener interface is notified as it progresses.
-        /// </summary>
-        /// <param name="listener">An ITestEventHandler to receive events</param>
-        /// <param name="filter">A TestFilter used to select tests</param>
-        /// <returns>A TestEngineResult giving the result of the test execution</returns>
         // Marks the start of a run. Only RequestStop and ForcedStop are
         // passed on to the engine runner until EndRun is called.
         private void BeginRun()
         {
             if (Interlocked.CompareExchange(ref _runInProgress, 1, 0) != 0)
                 throw new InvalidOperationException("A test run is already in progress.");
+
+            _forcedStopRequested = false;
+            _runCompleted.Reset();
         }
 
-        private void EndRun() => Volatile.Write(ref _runInProgress, 0);
+        private void EndRun()
+        {
+            StopRunTimer();
+            Volatile.Write(ref _runInProgress, 0);
+            _runCompleted.Set();
+        }
+
+        private void StopRunTimer()
+        {
+            var timer = Interlocked.Exchange(ref _testRunTimer, null);
+            if (timer is not null)
+            {
+                timer.Stop();
+                timer.Dispose();
+            }
+        }
 
         private void EnsureNoRunInProgress(string operation)
         {
@@ -481,8 +488,15 @@ namespace NUnit.Engine.Runners
                 throw new InvalidOperationException($"{operation} cannot be called while a test run is in progress.");
         }
 
-        // The caller must have called BeginRun. The run is ended here,
-        // whether it completes or throws.
+        /// <summary>
+        /// Run the tests in the loaded TestPackage and return a test result. The tests
+        /// are run synchronously and the listener interface is notified as it progresses.
+        /// The caller must have called BeginRun. The run is ended here, whether it
+        /// completes or throws.
+        /// </summary>
+        /// <param name="listener">An ITestEventHandler to receive events</param>
+        /// <param name="filter">A TestFilter used to select tests</param>
+        /// <returns>A TestEngineResult giving the result of the test execution</returns>
         private TestEngineResult RunTests(ITestEventListener? listener, TestFilter filter)
         {
             try
@@ -499,10 +513,8 @@ namespace NUnit.Engine.Runners
         private TestEngineResult RunTestsWhileMarkedRunning(ITestEventListener? listener, TestFilter filter)
         {
             _eventDispatcher.Listeners.Clear();
-#if USE_WORK_ITEM_TRACKER
             _workItemTracker.Clear();
             _eventDispatcher.Listeners.Add(_workItemTracker);
-#endif
 
             if (listener is not null)
                 _eventDispatcher.Listeners.Add(listener);
@@ -529,13 +541,10 @@ namespace NUnit.Engine.Runners
 
             if (_testRunTimeout > 0)
             {
-                _testRunTimer = new Timer(_testRunTimeout)
-                {
-                    AutoReset = false,
-                    Enabled = true
-                };
-
-                _testRunTimer.Elapsed += OnTestRunTimeout;
+                var timer = new Timer(_testRunTimeout) { AutoReset = false };
+                timer.Elapsed += OnTestRunTimeout;
+                _testRunTimer = timer;
+                timer.Start();
             }
 
             long startTicks = Stopwatch.GetTimestamp();
@@ -543,6 +552,12 @@ namespace NUnit.Engine.Runners
             // Separate calls to allow easy debugging.
             // First Run the test getting a result with separate XML for each assembly
             var initialResult = GetEngineRunner().Run(_eventDispatcher, filter);
+
+            // After a forced stop, tests and suites that were running may never
+            // report completion, for example because their agent was killed.
+            // Report them as cancelled, so that listeners see every item finish.
+            if (_forcedStopRequested)
+                _workItemTracker.SendPendingTestCompletionEvents(_eventDispatcher);
 
             // Next adjust the results adding aggregate layers for each project
             var adjustedResult = AdjustResultForProjects(initialResult);
@@ -575,19 +590,16 @@ namespace NUnit.Engine.Runners
 
         private void OnTestRunTimeout(object? sender, ElapsedEventArgs e)
         {
-            // Unlikely as it is, let's see if we can stop this cooperatively
-            RequestStop();
-            // TODO: Should we wait for run complete if we are not using WorkItemTracker?
+            // The timer may fire just as the run ends, or a run may end and
+            // another start before a late callback runs. Only act on our own run.
+            if (!ReferenceEquals(sender, Volatile.Read(ref _testRunTimer)) || !IsTestRunning)
+                return;
 
-            // We wait for the cooperative stop and do a forced stop if it fails.
-            // WaitForCompletion will actually be called twice, once here and
-            // again in ForcedStop(), so the wait is doubled but no harm done.
-            // ForcedStop() also calls _workItemTracker to try to fix up any
-            // in-flight items and produce as informative a result as possible.
-#if USE_WORK_ITEM_TRACKER
-            if (!_workItemTracker.WaitForCompletion(WAIT_FOR_CANCEL_TO_COMPLETE))
+            // Try a cooperative stop first, then force it if the run doesn't end.
+            RequestStop();
+
+            if (!_runCompleted.Wait(StopWaitTimeout))
                 ForcedStop();
-#endif
         }
 
         private AsyncTestEngineResult RunTestsAsync(ITestEventListener? listener, TestFilter filter)
