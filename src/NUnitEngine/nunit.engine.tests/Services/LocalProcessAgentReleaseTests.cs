@@ -233,26 +233,38 @@ namespace NUnit.Engine.Services
             store.Register(_agent);
 
             // Wire the exit callback the way the provider does for agents it launches.
-            using var exitHandled = new System.Threading.ManualResetEventSlim();
-            _localProvider._agentProcessIndex[_process!] = _agent.Id;
-            _process!.EnableRaisingEvents = true;
-            _process.Exited += (_, _) =>
+            // .NET Framework can raise Exited a second time, after this test has ended,
+            // so the handler uses only locals, and its signal is never disposed.
+            var provider = _localProvider;
+            var process = _process!;
+            var exitHandled = new System.Threading.ManualResetEventSlim();
+            EventHandler onExited = (_, _) =>
             {
-                _localProvider.OnAgentExit(_process);
+                provider.OnAgentExit(process);
                 exitHandled.Set();
             };
+            provider._agentProcessIndex[process] = _agent.Id;
+            process.EnableRaisingEvents = true;
+            process.Exited += onExited;
             bool exitReported = false;
-            _localProvider.AgentExited += (_, _) => exitReported = true;
+            provider.AgentExited += (_, _) => exitReported = true;
 
-            Assert.That(_localProvider.TerminateAgent(_agent.Id), Is.True);
+            try
+            {
+                Assert.That(provider.TerminateAgent(_agent.Id), Is.True);
 
-            Assert.That(_process.HasExited, Is.True, "The agent process is still running");
-            Assert.That(store.IsAgentActive(_agent.Id), Is.False, "The agent was not marked terminated");
-            Assert.That(exitHandled.Wait(10000), Is.True, "The exit callback did not run");
-            Assert.That(exitReported, Is.False, "A requested termination was reported as an unexpected exit");
+                Assert.That(process.HasExited, Is.True, "The agent process is still running");
+                Assert.That(store.IsAgentActive(_agent.Id), Is.False, "The agent was not marked terminated");
+                Assert.That(exitHandled.Wait(10000), Is.True, "The exit callback did not run");
+                Assert.That(exitReported, Is.False, "A requested termination was reported as an unexpected exit");
 
-            _localProvider.ReturnAgent(_agent);
-            _agent.DidNotReceive().Stop();
+                provider.ReturnAgent(_agent);
+                _agent.DidNotReceive().Stop();
+            }
+            finally
+            {
+                process.Exited -= onExited;
+            }
         }
 
         [Test]
