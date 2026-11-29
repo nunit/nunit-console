@@ -283,6 +283,54 @@ namespace NUnit.Engine.Runners
             }
         }
 
+        // Reported by oznetmaster on nunit/nunit-console#1975. The first run ends while its
+        // timeout is still inside RequestStop, and a second run starts on the same runner.
+        // The first timeout must not then force-stop the second run.
+        [Test]
+        //[Repeat(20)]
+        public void RunTimeoutDoesNotStopALaterRun()
+        {
+            using var stopRequested = new ManualResetEventSlim();
+            using var secondRunStarted = new ManualResetEventSlim();
+            int requests = 0;
+            int runs = 0;
+
+            // The first RequestStop doesn't return until the second run has started.
+            _engineRunner.When(r => r.RequestStop()).Do(_ =>
+            {
+                if (Interlocked.Increment(ref requests) == 1)
+                {
+                    stopRequested.Set();
+                    secondRunStarted.Wait(WAIT_TIMEOUT);
+                }
+            });
+            StubRun(_ =>
+            {
+                if (Interlocked.Increment(ref runs) == 1)
+                {
+                    // Lasts until its timeout calls RequestStop, then ends.
+                    stopRequested.Wait(WAIT_TIMEOUT);
+                }
+                else
+                {
+                    // Longer than the stop wait, shorter than the run timeout.
+                    secondRunStarted.Set();
+                    Thread.Sleep(600);
+                }
+            });
+
+            using (var runner = CreateRunnerWithTimeout(1000))
+            {
+                runner.Run(null, TestFilter.Empty);
+                Assert.That(stopRequested.IsSet, "The first run's timeout did not fire");
+
+                runner.Run(null, TestFilter.Empty);
+                Thread.Sleep(300); // Let the first run's timeout handler finish.
+
+                _engineRunner.DidNotReceive().ForcedStop();
+            }
+        }
+
         private MasterTestRunner CreateRunnerWithTimeout(int timeout)
         {
             var package = new TestPackage("test.dll");

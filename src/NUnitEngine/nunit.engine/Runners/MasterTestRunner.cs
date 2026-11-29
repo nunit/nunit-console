@@ -51,7 +51,6 @@ namespace NUnit.Engine.Runners
         private WorkItemTracker _workItemTracker = new WorkItemTracker();
 
         private int _testRunTimeout;
-        private Timer? _testRunTimer;
 
         private const int WAIT_FOR_CANCEL_TO_COMPLETE = 5000;
 
@@ -113,8 +112,29 @@ namespace NUnit.Engine.Runners
         // items that never finished as cancelled.
         private volatile bool _forcedStopRequested;
 
-        // Set whenever no run is in progress. A run timeout waits on it.
-        private readonly ManualResetEventSlim _runCompleted = new ManualResetEventSlim(true);
+        // The run in progress, if any. A run timeout acts only on the run that
+        // created it, so starting, ending and timing out a run all take this lock.
+        private readonly object _runLock = new object();
+        private RunState? _currentRun;
+
+        // What belongs to one run: its timeout timer and its own completion signal,
+        // so a later run on the same runner can't be mistaken for it.
+        private sealed class RunState
+        {
+            public ManualResetEventSlim Completed { get; } = new ManualResetEventSlim(false);
+
+            public Timer? Timer { get; set; }
+
+            public void StopTimer()
+            {
+                if (Timer is not null)
+                {
+                    Timer.Stop();
+                    Timer.Dispose();
+                    Timer = null;
+                }
+            }
+        }
 
         /// <summary>
         /// Get a flag indicating whether a test is running
@@ -225,11 +245,18 @@ namespace NUnit.Engine.Runners
             if (_engineRunner is null)
                 return;
 
+            lock (_runLock)
+                ForcedStopCurrentRun();
+        }
+
+        // The caller holds _runLock, so no run can start or end meanwhile.
+        private void ForcedStopCurrentRun()
+        {
             // Set before the stop, since the run may return as soon as it happens.
-            if (IsTestRunning)
+            if (_currentRun is not null)
                 _forcedStopRequested = true;
 
-            _engineRunner.ForcedStop();
+            _engineRunner?.ForcedStop();
         }
 
         /// <summary>
@@ -461,25 +488,31 @@ namespace NUnit.Engine.Runners
             if (Interlocked.CompareExchange(ref _runInProgress, 1, 0) != 0)
                 throw new InvalidOperationException("A test run is already in progress.");
 
-            _forcedStopRequested = false;
-            _runCompleted.Reset();
+            lock (_runLock)
+            {
+                _forcedStopRequested = false;
+                _currentRun = new RunState();
+            }
         }
 
         private void EndRun()
         {
-            StopRunTimer();
+            RunState? run;
+            lock (_runLock)
+            {
+                run = _currentRun;
+                _currentRun = null;
+                run?.StopTimer();
+            }
+
             Volatile.Write(ref _runInProgress, 0);
-            _runCompleted.Set();
+            run?.Completed.Set();
         }
 
         private void StopRunTimer()
         {
-            var timer = Interlocked.Exchange(ref _testRunTimer, null);
-            if (timer is not null)
-            {
-                timer.Stop();
-                timer.Dispose();
-            }
+            lock (_runLock)
+                _currentRun?.StopTimer();
         }
 
         private void EnsureNoRunInProgress(string operation)
@@ -541,10 +574,18 @@ namespace NUnit.Engine.Runners
 
             if (_testRunTimeout > 0)
             {
-                var timer = new Timer(_testRunTimeout) { AutoReset = false };
-                timer.Elapsed += OnTestRunTimeout;
-                _testRunTimer = timer;
-                timer.Start();
+                lock (_runLock)
+                {
+                    var run = _currentRun;
+                    if (run is not null)
+                    {
+                        // The handler is bound to this run, not to whatever run is current later.
+                        var timer = new Timer(_testRunTimeout) { AutoReset = false };
+                        timer.Elapsed += (_, _) => OnTestRunTimeout(run);
+                        run.Timer = timer;
+                        timer.Start();
+                    }
+                }
             }
 
             long startTicks = Stopwatch.GetTimestamp();
@@ -588,18 +629,28 @@ namespace NUnit.Engine.Runners
             return finalResult;
         }
 
-        private void OnTestRunTimeout(object? sender, ElapsedEventArgs e)
+        private void OnTestRunTimeout(RunState run)
         {
-            // The timer may fire just as the run ends, or a run may end and
-            // another start before a late callback runs. Only act on our own run.
-            if (!ReferenceEquals(sender, Volatile.Read(ref _testRunTimer)) || !IsTestRunning)
-                return;
+            // The timer may fire just as its run ends, or that run may end and
+            // another start while this handler runs. Act only on our own run.
+            lock (_runLock)
+            {
+                if (!ReferenceEquals(_currentRun, run))
+                    return;
+            }
 
-            // Try a cooperative stop first, then force it if the run doesn't end.
+            // Try a cooperative stop first, then force it if our run doesn't end.
             RequestStop();
 
-            if (!_runCompleted.Wait(StopWaitTimeout))
-                ForcedStop();
+            if (run.Completed.Wait(StopWaitTimeout))
+                return;
+
+            // Check again under the lock, so a new run can't start before the stop.
+            lock (_runLock)
+            {
+                if (ReferenceEquals(_currentRun, run))
+                    ForcedStopCurrentRun();
+            }
         }
 
         private AsyncTestEngineResult RunTestsAsync(ITestEventListener? listener, TestFilter filter)
