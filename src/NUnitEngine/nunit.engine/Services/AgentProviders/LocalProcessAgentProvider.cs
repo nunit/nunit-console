@@ -33,6 +33,11 @@ namespace NUnit.Engine.Services
         // Index used to retrieve the agentId of a terminated process
         internal readonly ConcurrentDictionary<Process, Guid> _agentProcessIndex = new ConcurrentDictionary<Process, Guid>();
 
+        // Agents killed by TerminateAgent, whose exit is expected and not reported
+        private readonly ConcurrentDictionary<Guid, bool> _terminatedAgents = new ConcurrentDictionary<Guid, bool>();
+
+        private const int WAIT_FOR_TERMINATION = 5000;
+
         private TestAgencyTcpTransport _tcpTransport; // .NET Standard 2.0
 
         internal virtual string TcpEndPoint => _tcpTransport.ServerUrl;
@@ -411,8 +416,56 @@ namespace NUnit.Engine.Services
             {
                 _agentStore.MarkTerminated(agentId);
 
-                if (process.HasExited && process.ExitCode != 0)
+                if (process.HasExited && process.ExitCode != 0 && !_terminatedAgents.ContainsKey(agentId))
                     FireAgentExitedEvent(agent, GetAgentExitMessage(process.ExitCode), process.ExitCode);
+            }
+        }
+
+        /// <summary>
+        /// Kill the process of an active agent and wait for it to exit.
+        /// The exit is not reported through AgentExited, since it was requested.
+        /// </summary>
+        /// <returns>True if the process has exited, otherwise false.</returns>
+        internal bool TerminateAgent(Guid agentId)
+        {
+            if (!_agentStore.IsAgentActive(agentId, out Process? process))
+                return false;
+
+            // Recorded before the kill, because the exit callback may run first.
+            _terminatedAgents[agentId] = true;
+
+            try
+            {
+                log.Info($"Terminating agent {agentId:B}");
+
+                try
+                {
+                    if (!process.HasExited)
+                        process.Kill();
+                }
+                catch (InvalidOperationException)
+                {
+                    // The process exited between the check and the kill.
+                    // If there is no native process at all, WaitForExit throws below.
+                }
+
+                if (!process.WaitForExit(WAIT_FOR_TERMINATION))
+                {
+                    log.Error($"Agent {agentId:B} did not exit within {WAIT_FOR_TERMINATION} ms of being killed.");
+                    _terminatedAgents.TryRemove(agentId, out _);
+                    return false;
+                }
+
+                // The exit callback may not have run yet. Marking here means
+                // a later ReturnAgent won't try to stop the dead agent.
+                _agentStore.MarkTerminated(agentId);
+                return true;
+            }
+            catch (Exception e)
+            {
+                log.Error($"Failed to terminate agent {agentId:B}." + Environment.NewLine + ExceptionHelper.BuildMessageAndStackTrace(e));
+                _terminatedAgents.TryRemove(agentId, out _);
+                return false;
             }
         }
 

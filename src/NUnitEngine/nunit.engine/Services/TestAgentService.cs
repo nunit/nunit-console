@@ -283,6 +283,28 @@ namespace NUnit.Engine.Services
             internal string? ExitMessage { get; set; }
         }
 
+        /// <summary>
+        /// Terminate an acquired agent by killing its process, if its provider
+        /// supports that. Currently only local process agents can be terminated.
+        /// </summary>
+        /// <returns>True if the agent was terminated, otherwise false.</returns>
+        internal virtual bool TerminateAgent(ITestAgent agent)
+        {
+            LocalProcessAgentProvider? localProvider;
+            lock (_agentOwners)
+            {
+                if (!_agentOwners.TryGetValue(agent.Id, out var ownership)
+                    || !ReferenceEquals(ownership.Agent, agent)
+                    || ownership.Returning)
+                    return false;
+
+                localProvider = ownership.Provider as LocalProcessAgentProvider;
+            }
+
+            // Don't hold the ownership index lock while waiting for the process to exit.
+            return localProvider?.TerminateAgent(agent.Id) ?? false;
+        }
+
         internal string? GetAgentExitMessage(Guid agentId)
         {
             AgentOwnership ownership;

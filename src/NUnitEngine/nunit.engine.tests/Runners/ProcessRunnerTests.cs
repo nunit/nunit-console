@@ -30,6 +30,10 @@ namespace NUnit.Engine.Runners
         private TestPackage _package;
         private ProcessRunner _processRunner;
         private ITestEngineRunner? _remoteRunner;
+        // Set by Initialize, except in TESTAGENCY_INTEGRATION builds,
+        // which don't compile the tests that use them.
+        private ITestAgent _agent = null!;
+        private TestAgentService _agency = null!;
 
         private string _runtimeDir = "net462";
 
@@ -72,10 +76,13 @@ namespace NUnit.Engine.Runners
             _remoteRunner.RunAsync(this, TestFilter.Empty).Returns(asyncResult);
 
             var agent = Substitute.For<ITestAgent>();
+            agent.Id.Returns(Guid.NewGuid());
             agent.CreateRunner(_package).ReturnsForAnyArgs(_remoteRunner);
+            _agent = agent;
 
             var agency = Substitute.For<TestAgentService>();
             agency.GetAgent(_package).ReturnsForAnyArgs(agent);
+            _agency = agency;
 
             context.GetService<TestAgentService>().Returns(agency);
 #endif
@@ -190,11 +197,101 @@ namespace NUnit.Engine.Runners
         }
 
         [Test]
-        public void ForcedStop()
+        public void ForcedStopIsForwardedWhenAgentCannotBeTerminated()
         {
             _processRunner.ForceRemoteRunnerCreation();
             _processRunner.ForcedStop();
+            _agency.Received().TerminateAgent(_agent);
             _remoteRunner?.Received().ForcedStop();
+        }
+
+        [Test]
+        public void ForcedStopTerminatesAgentWhenPossible()
+        {
+            _agency.TerminateAgent(_agent).Returns(true);
+
+            _processRunner.ForceRemoteRunnerCreation();
+            _processRunner.ForcedStop();
+
+            _agency.Received().TerminateAgent(_agent);
+            _remoteRunner?.DidNotReceive().ForcedStop();
+        }
+
+        [Test]
+        public void ForcedStopIsIgnoredWhenNoAgentExists()
+        {
+            Assert.That(() => _processRunner.ForcedStop(), Throws.Nothing);
+            _agency.DidNotReceive().TerminateAgent(Arg.Any<ITestAgent>());
+        }
+
+        [Test]
+        public void RunReportsCancelledWhenAgentIsTerminated()
+        {
+            var result = RunAndTerminateAgent();
+
+            Assert.That(result.Xml.GetAttribute("result"), Is.EqualTo("Failed"));
+            Assert.That(result.Xml.GetAttribute("label"), Is.EqualTo("Cancelled"));
+            Assert.That(result.Xml.SelectSingleNode("failure/message")?.InnerText, Does.Contain("forcibly stopped"));
+        }
+
+        [Test]
+        public void TerminatedAgentIsReturnedAndReplacedOnNextRun()
+        {
+            RunAndTerminateAgent();
+            _agency.Received(1).ReturnAgent(_agent);
+
+            // The remote runner stub returns RUN_RESULT after its first, blocked call.
+            var result = _processRunner.Run(this, TestFilter.Empty);
+
+            Assert.That(result.Xml.Name, Is.EqualTo("RUN_RESULT"));
+            _agency.Received(2).GetAgent(Arg.Any<TestPackage>());
+        }
+
+        [Test]
+        public void DisposeAfterTerminationWithoutRunReturnsAgent()
+        {
+            _agency.TerminateAgent(_agent).Returns(true);
+            _remoteRunner!.When(r => r.Unload()).Do(_ => throw new IOException("Connection closed by agent"));
+
+            _processRunner.ForceRemoteRunnerCreation();
+            _processRunner.ForcedStop();
+
+            Assert.That(() => _processRunner.Dispose(), Throws.Nothing);
+            _remoteRunner!.DidNotReceive().Unload();
+            _agency.Received(1).ReturnAgent(_agent);
+        }
+
+        // Runs with a remote runner whose first Run blocks until the agent is
+        // terminated and then fails the way a broken connection does. Later
+        // calls return RUN_RESULT.
+        private TestEngineResult RunAndTerminateAgent()
+        {
+            var entered = new System.Threading.ManualResetEventSlim();
+            var killed = new System.Threading.ManualResetEventSlim();
+            int calls = 0;
+
+            _agency.TerminateAgent(_agent).Returns(_ =>
+            {
+                killed.Set();
+                return true;
+            });
+            _remoteRunner!.Run(this, TestFilter.Empty).Returns(_ =>
+            {
+                if (System.Threading.Interlocked.Increment(ref calls) > 1)
+                    return new TestEngineResult("<RUN_RESULT />");
+
+                entered.Set();
+                killed.Wait(10000);
+                throw new IOException("Connection closed by agent");
+            });
+
+            var run = System.Threading.Tasks.Task.Run(() => _processRunner.Run(this, TestFilter.Empty));
+            Assert.That(entered.Wait(10000), "Remote runner's Run was not called");
+
+            _processRunner.ForcedStop();
+
+            Assert.That(run.Wait(10000), "Run did not complete after the agent was terminated");
+            return run.Result;
         }
 #endif
 
