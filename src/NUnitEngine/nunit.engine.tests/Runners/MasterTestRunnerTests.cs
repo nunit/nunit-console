@@ -1,5 +1,7 @@
 ﻿// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
+using System;
+using System.Threading;
 using NUnit.Framework;
 using NSubstitute;
 using NUnit.Engine.Services;
@@ -89,7 +91,8 @@ namespace NUnit.Engine.Runners
             var listener = Substitute.For<ITestEventListener>();
             var filter = TestFilter.Empty;
             _engineRunner.Run(Arg.Any<TestEventDispatcher>(), filter).Returns(new TestEngineResult());
-            _masterTestRunner.Run(listener, filter);
+            var testRun = _masterTestRunner.RunAsync(listener, filter);
+            Assert.That(testRun.Wait(WAIT_TIMEOUT), "Run did not complete");
             _engineRunner.Received().Run(Arg.Any<TestEventDispatcher>(), filter);
         }
 
@@ -100,6 +103,127 @@ namespace NUnit.Engine.Runners
             _masterTestRunner.RequestStop();
 
             _engineRunner.Received().RequestStop();
+        }
+
+        private const int WAIT_TIMEOUT = 10000;
+
+        private static readonly TestCaseData[] CallsNotAllowedDuringRun =
+        {
+            new TestCaseData(new Action<ITestRunner>(r => r.Load())).SetArgDisplayNames("Load"),
+            new TestCaseData(new Action<ITestRunner>(r => r.Reload())).SetArgDisplayNames("Reload"),
+            new TestCaseData(new Action<ITestRunner>(r => r.Unload())).SetArgDisplayNames("Unload"),
+            new TestCaseData(new Action<ITestRunner>(r => r.Explore(TestFilter.Empty))).SetArgDisplayNames("Explore"),
+            new TestCaseData(new Action<ITestRunner>(r => r.CountTestCases(TestFilter.Empty))).SetArgDisplayNames("CountTestCases"),
+            new TestCaseData(new Action<ITestRunner>(r => r.Run(null, TestFilter.Empty))).SetArgDisplayNames("Run"),
+            new TestCaseData(new Action<ITestRunner>(r => r.RunAsync(null, TestFilter.Empty))).SetArgDisplayNames("RunAsync"),
+        };
+
+        [TestCaseSource(nameof(CallsNotAllowedDuringRun))]
+        public void CallsOtherThanStopThrowDuringRun(Action<ITestRunner> call)
+        {
+            using (var run = new BlockedRun(_engineRunner, _masterTestRunner))
+            {
+                Assert.That(() => call(_masterTestRunner), Throws.InvalidOperationException);
+                _engineRunner.DidNotReceive().Load();
+                _engineRunner.DidNotReceive().Reload();
+                _engineRunner.DidNotReceive().Unload();
+                _engineRunner.DidNotReceive().Explore(Arg.Any<TestFilter>());
+                _engineRunner.Received(1).Run(Arg.Any<ITestEventListener>(), Arg.Any<TestFilter>());
+            }
+        }
+
+        [Test]
+        public void StopCallsArePassedOnDuringRun()
+        {
+            using (var run = new BlockedRun(_engineRunner, _masterTestRunner))
+            {
+                Assert.That(() => _masterTestRunner.RequestStop(), Throws.Nothing);
+                Assert.That(() => _masterTestRunner.ForcedStop(), Throws.Nothing);
+                _engineRunner.Received().RequestStop();
+                _engineRunner.Received().ForcedStop();
+            }
+        }
+
+        [Test]
+        public void IsTestRunningIsSetWhenRunAsyncReturns()
+        {
+            var release = new ManualResetEventSlim();
+            _engineRunner.Run(Arg.Any<ITestEventListener>(), Arg.Any<TestFilter>())
+                .Returns(_ =>
+                {
+                    release.Wait(WAIT_TIMEOUT);
+                    return new TestEngineResult();
+                });
+
+            ITestRun testRun = _masterTestRunner.RunAsync(null, TestFilter.Empty);
+            bool runningWhenReturned = _masterTestRunner.IsTestRunning;
+
+            release.Set();
+            Assert.That(testRun.Wait(WAIT_TIMEOUT), "Run did not complete");
+            Assert.That(runningWhenReturned, Is.True);
+        }
+
+        [Test]
+        public void CallsAreAllowedAfterRunCompletes()
+        {
+            _engineRunner.Explore(Arg.Any<TestFilter>()).Returns(new TestEngineResult());
+
+            using (var run = new BlockedRun(_engineRunner, _masterTestRunner))
+                run.Complete();
+
+            Assert.That(_masterTestRunner.IsTestRunning, Is.False);
+            Assert.That(() => _masterTestRunner.Explore(TestFilter.Empty), Throws.Nothing);
+        }
+
+        [Test]
+        public void CallsAreAllowedAfterRunThrows()
+        {
+            _engineRunner.Run(Arg.Any<ITestEventListener>(), Arg.Any<TestFilter>())
+                .Returns(_ => throw new NUnitEngineException("Run failed"));
+            _engineRunner.Explore(Arg.Any<TestFilter>()).Returns(new TestEngineResult());
+
+            Assert.That(() => _masterTestRunner.Run(null, TestFilter.Empty), Throws.TypeOf<NUnitEngineException>());
+
+            Assert.That(_masterTestRunner.IsTestRunning, Is.False);
+            Assert.That(() => _masterTestRunner.Explore(TestFilter.Empty), Throws.Nothing);
+        }
+
+        /// <summary>
+        /// Starts an asynchronous run whose engine runner blocks in Run
+        /// until Complete or Dispose is called.
+        /// </summary>
+        private sealed class BlockedRun : IDisposable
+        {
+            private readonly ManualResetEventSlim _entered = new ManualResetEventSlim();
+            private readonly ManualResetEventSlim _release = new ManualResetEventSlim();
+            private readonly ITestRun _testRun;
+
+            public BlockedRun(ITestEngineRunner engineRunner, MasterTestRunner masterTestRunner)
+            {
+                engineRunner.Run(Arg.Any<ITestEventListener>(), Arg.Any<TestFilter>())
+                    .Returns(_ =>
+                    {
+                        _entered.Set();
+                        _release.Wait(WAIT_TIMEOUT);
+                        return new TestEngineResult();
+                    });
+
+                _testRun = masterTestRunner.RunAsync(null, TestFilter.Empty);
+
+                Assert.That(_entered.Wait(WAIT_TIMEOUT), "Engine runner's Run was not called");
+            }
+
+            public void Complete()
+            {
+                _release.Set();
+                Assert.That(_testRun.Wait(WAIT_TIMEOUT), "Run did not complete");
+            }
+
+            public void Dispose()
+            {
+                _release.Set();
+                _testRun.Wait(WAIT_TIMEOUT);
+            }
         }
     }
 }

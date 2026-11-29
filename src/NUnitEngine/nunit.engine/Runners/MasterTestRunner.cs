@@ -9,11 +9,13 @@ using System.IO;
 using System.Reflection;
 using System.Runtime;
 using System.Text;
+using System.Threading;
 using System.Timers;
 using System.Xml;
 using NUnit.Common;
 using NUnit.Engine.Services;
 using TestCentric.Metadata;
+using Timer = System.Timers.Timer;
 
 namespace NUnit.Engine.Runners
 {
@@ -99,10 +101,14 @@ namespace NUnit.Engine.Runners
             get { return LoadResult is not null; }
         }
 
+        // Non-zero while a run is in progress. Set and cleared with
+        // Interlocked so two concurrent Run calls can't both start.
+        private int _runInProgress;
+
         /// <summary>
         /// Get a flag indicating whether a test is running
         /// </summary>
-        public bool IsTestRunning { get; private set; }
+        public bool IsTestRunning => Volatile.Read(ref _runInProgress) != 0;
 
         /// <summary>
         /// Load a TestPackage for possible execution.The
@@ -110,8 +116,11 @@ namespace NUnit.Engine.Runners
         /// for consumption by clients.
         /// </summary>
         /// <returns>An XmlNode representing the loaded assembly.</returns>
+        /// <exception cref="InvalidOperationException">If a test run is in progress</exception>
         public XmlNode Load()
         {
+            EnsureNoRunInProgress(nameof(Load));
+
             LoadResult = AdjustResultForProjects(GetEngineRunner().Load()).MakeTestRunResult(TestPackage);
 
             return LoadResult.Xml;
@@ -121,8 +130,11 @@ namespace NUnit.Engine.Runners
         /// Unload any loaded TestPackage. If none is loaded,
         /// the call is ignored.
         /// </summary>
+        /// <exception cref="InvalidOperationException">If a test run is in progress</exception>
         public void Unload()
         {
+            EnsureNoRunInProgress(nameof(Unload));
+
             UnloadPackage();
         }
 
@@ -130,9 +142,11 @@ namespace NUnit.Engine.Runners
         /// Reload the currently loaded test package.
         /// </summary>
         /// <returns>An XmlNode representing the loaded package</returns>
-        /// <exception cref="InvalidOperationException">If no package has been loaded</exception>
+        /// <exception cref="InvalidOperationException">If no package has been loaded or a test run is in progress</exception>
         public XmlNode Reload()
         {
+            EnsureNoRunInProgress(nameof(Reload));
+
             LoadResult = AdjustResultForProjects(GetEngineRunner().Reload()).MakeTestRunResult(TestPackage);
 
             return LoadResult.Xml;
@@ -144,8 +158,11 @@ namespace NUnit.Engine.Runners
         /// </summary>
         /// <param name="filter">A TestFilter</param>
         /// <returns>The count of test cases.</returns>
+        /// <exception cref="InvalidOperationException">If a test run is in progress</exception>
         public int CountTestCases(TestFilter filter)
         {
+            EnsureNoRunInProgress(nameof(CountTestCases));
+
             return GetEngineRunner().CountTestCases(filter);
         }
 
@@ -157,8 +174,11 @@ namespace NUnit.Engine.Runners
         /// <param name="listener">An ITestEventHandler to receive events</param>
         /// <param name="filter">A TestFilter used to select tests</param>
         /// <returns>An XmlNode giving the result of the test execution</returns>
+        /// <exception cref="InvalidOperationException">If a test run is already in progress</exception>
         public XmlNode Run(ITestEventListener? listener, TestFilter filter)
         {
+            BeginRun();
+
             return RunTests(listener, filter).Xml;
         }
 
@@ -168,8 +188,13 @@ namespace NUnit.Engine.Runners
         /// </summary>
         /// <param name="listener">The listener that is notified as the run progresses</param>
         /// <param name="filter">A TestFilter used to select tests</param>
+        /// <exception cref="InvalidOperationException">If a test run is already in progress</exception>
         public ITestRun RunAsync(ITestEventListener? listener, TestFilter filter)
         {
+            // Mark the run as started before returning, so that a caller
+            // can't slip in another command before the worker starts.
+            BeginRun();
+
             return RunTestsAsync(listener, filter);
         }
 
@@ -200,7 +225,7 @@ namespace NUnit.Engine.Runners
                     _workItemTracker.SendPendingTestCompletionEvents(_eventDispatcher);
 
                     // Indicate we are no longer running
-                    IsTestRunning = false;
+                    EndRun();
 
                     // Signal completion of the run
                     _eventDispatcher.OnTestEvent($"<test-run id='{TestPackage.ID}' result='Failed' label='Cancelled' />");
@@ -222,8 +247,11 @@ namespace NUnit.Engine.Runners
         /// </summary>
         /// <param name="filter">A TestFilter used to select tests</param>
         /// <returns>An XmlNode representing the tests found.</returns>
+        /// <exception cref="InvalidOperationException">If a test run is in progress</exception>
         public XmlNode Explore(TestFilter filter)
         {
+            EnsureNoRunInProgress(nameof(Explore));
+
             if (LoadResult is null)
                 LoadResult = AdjustResultForProjects(GetEngineRunner().Explore(filter)).MakeTestRunResult(TestPackage);
 
@@ -437,7 +465,38 @@ namespace NUnit.Engine.Runners
         /// <param name="listener">An ITestEventHandler to receive events</param>
         /// <param name="filter">A TestFilter used to select tests</param>
         /// <returns>A TestEngineResult giving the result of the test execution</returns>
+        // Marks the start of a run. Only RequestStop and ForcedStop are
+        // passed on to the engine runner until EndRun is called.
+        private void BeginRun()
+        {
+            if (Interlocked.CompareExchange(ref _runInProgress, 1, 0) != 0)
+                throw new InvalidOperationException("A test run is already in progress.");
+        }
+
+        private void EndRun() => Volatile.Write(ref _runInProgress, 0);
+
+        private void EnsureNoRunInProgress(string operation)
+        {
+            if (IsTestRunning)
+                throw new InvalidOperationException($"{operation} cannot be called while a test run is in progress.");
+        }
+
+        // The caller must have called BeginRun. The run is ended here,
+        // whether it completes or throws.
         private TestEngineResult RunTests(ITestEventListener? listener, TestFilter filter)
+        {
+            try
+            {
+                return RunTestsWhileMarkedRunning(listener, filter);
+            }
+            catch
+            {
+                EndRun();
+                throw;
+            }
+        }
+
+        private TestEngineResult RunTestsWhileMarkedRunning(ITestEventListener? listener, TestFilter filter)
         {
             _eventDispatcher.Listeners.Clear();
 #if USE_WORK_ITEM_TRACKER
@@ -450,8 +509,6 @@ namespace NUnit.Engine.Runners
 
             foreach (var extension in _extensionService.GetExtensions<ITestEventListener>())
                 _eventDispatcher.Listeners.Add(extension);
-
-            IsTestRunning = true;
 
             string clrVersion;
             string engineVersion;
@@ -507,7 +564,9 @@ namespace NUnit.Engine.Runners
             finalResult.Xml.AddAttribute("end-time", XmlConvert.ToString(DateTime.UtcNow, "u"));
             finalResult.Xml.AddAttribute("duration", duration.ToString("0.000000", NumberFormatInfo.InvariantInfo));
 
-            IsTestRunning = false;
+            // End the run before sending the final event, so that a listener
+            // may respond to it by calling Explore, Reload or another run.
+            EndRun();
 
             _eventDispatcher.OnTestEvent(finalResult.Xml.OuterXml);
 
