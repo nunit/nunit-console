@@ -225,6 +225,42 @@ namespace NUnit.Engine.Services
             Assert.That(() => _agency.ReturnAgent(_agent), Throws.InvalidOperationException);
         }
 
+        [Test]
+        public void TerminateAgentKillsTheProcessWithoutReportingAnExit()
+        {
+            StartChild(0, keepRunning: true);
+            var store = LocalProcessAgentTestAccess.GetStore(_localProvider);
+            store.Register(_agent);
+
+            // Wire the exit callback the way the provider does for agents it launches.
+            using var exitHandled = new System.Threading.ManualResetEventSlim();
+            _localProvider._agentProcessIndex[_process!] = _agent.Id;
+            _process!.EnableRaisingEvents = true;
+            _process.Exited += (_, _) =>
+            {
+                _localProvider.OnAgentExit(_process);
+                exitHandled.Set();
+            };
+            bool exitReported = false;
+            _localProvider.AgentExited += (_, _) => exitReported = true;
+
+            Assert.That(_localProvider.TerminateAgent(_agent.Id), Is.True);
+
+            Assert.That(_process.HasExited, Is.True, "The agent process is still running");
+            Assert.That(store.IsAgentActive(_agent.Id), Is.False, "The agent was not marked terminated");
+            Assert.That(exitHandled.Wait(10000), Is.True, "The exit callback did not run");
+            Assert.That(exitReported, Is.False, "A requested termination was reported as an unexpected exit");
+
+            _localProvider.ReturnAgent(_agent);
+            _agent.DidNotReceive().Stop();
+        }
+
+        [Test]
+        public void TerminateAgentReturnsFalseForUnknownAgent()
+        {
+            Assert.That(_localProvider.TerminateAgent(Guid.NewGuid()), Is.False);
+        }
+
         private void Release(bool throughRunner)
         {
             if (throughRunner)

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>NUnit.TestData</RootNamespace>
+    <TargetFrameworks>net462;net10.0</TargetFrameworks>
+    <OutputPath>../../../bin/$(Configuration)/testdata</OutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Product>NUnit Engine</Product>
+    <AssemblyTitle>Hanging Assembly ($(TargetFramework))</AssemblyTitle>
+    <Description>Assembly with hanging and slow tests, used in testing how the engine stops a run</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" />
+  </ItemGroup>
+
+</Project>

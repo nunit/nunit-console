@@ -81,6 +81,7 @@
     <Project Path="src/TestData/AppContextTest/AppContextTest.csproj" />
     <Project Path="src/TestData/aspnetcore-test/aspnetcore-test.csproj" />
     <Project Path="src/TestData/FakeExtensions/2.0/FakeExtensions.csproj" />
+    <Project Path="src/TestData/hanging-assembly/hanging-assembly.csproj" />
     <Project Path="src/TestData/InvalidTestNames/InvalidTestNames.csproj" />
     <Project Path="src/TestData/mock-assembly-x86/mock-assembly-x86.csproj" />
     <Project Path="src/TestData/mock-assembly/mock-assembly.csproj" />

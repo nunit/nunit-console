@@ -28,6 +28,8 @@
   
   <ItemGroup>
     <ProjectReference Include="..\..\TestData\mock-assembly\mock-assembly.csproj" />
+    <!-- Built for the stop tests, which load it from testdata. Not referenced. -->
+    <ProjectReference Include="..\..\TestData\hanging-assembly\hanging-assembly.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\nunit.engine\nunit.engine.csproj" />
   </ItemGroup>
   
