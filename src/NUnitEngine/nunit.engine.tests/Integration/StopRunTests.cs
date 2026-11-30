@@ -32,11 +32,9 @@ namespace NUnit.Engine.Integration
         {
             _engine = new TestEngine { InternalTraceLevel = InternalTraceLevel.Off };
 
-            // Starting the services only finds extension candidates, such as the
-            // Net10 agent staged beside this assembly. The console installs them
-            // itself, and so must we.
+            // Initializing installs the extensions, including the Net10 agent
+            // staged beside this assembly.
             _engine.Initialize();
-            _engine.Services.GetService<ExtensionService>().InstallExtensions();
         }
 
         [TearDown]
