@@ -17,7 +17,16 @@ namespace NUnit
         public string Name { get; }
         public bool EchoToConsole { get; }
 
-        public InternalTraceLevel TraceLevel { get; }
+        // The level the logger was created with. Default means "use the trace's level".
+        private readonly InternalTraceLevel _level;
+
+        /// <summary>
+        /// Gets the level at which this logger writes. A logger created with the
+        /// Default level uses the trace writer's level, looked up each time, because
+        /// most loggers are static fields created before the trace is initialized.
+        /// </summary>
+        public InternalTraceLevel TraceLevel =>
+            _level == InternalTraceLevel.Default ? TraceWriter.DefaultTraceLevel : _level;
 
         public InternalTraceWriter TraceWriter { get; }
 
@@ -29,7 +38,7 @@ namespace NUnit
         /// <param name="traceWriter">The writer where logs are sent.</param>
         internal Logger(string fullName, InternalTraceLevel level, InternalTraceWriter traceWriter, bool echo = false)
         {
-            TraceLevel = level;
+            _level = level;
             TraceWriter = traceWriter;
 
             var index = fullName.LastIndexOf('.');

@@ -1,5 +1,6 @@
 ﻿// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -54,6 +55,32 @@ namespace NUnit.Engine.Services
             };
         }
 
+        // Additional directories searched when the service starts, after the
+        // automatic search from the host assembly.
+        private readonly List<string> _extensionDirectories = new List<string>();
+
+        internal IReadOnlyList<string> ExtensionDirectories => _extensionDirectories.AsReadOnly();
+
+        /// <summary>
+        /// Sets the additional directories to search. TestEngine calls this before
+        /// starting services. All extensions are found and installed at start, so
+        /// directories can't be set afterwards.
+        /// </summary>
+        internal void SetExtensionDirectories(IEnumerable<string> directories)
+        {
+            CheckNotStarted();
+
+            _extensionDirectories.Clear();
+            _extensionDirectories.AddRange(directories);
+        }
+
+        private void CheckNotStarted()
+        {
+            if (Status != ServiceStatus.Stopped)
+                throw new InvalidOperationException(
+                    "Extensions are installed when the engine is initialized. Add directories to ITestEngine.ExtensionDirectories before initializing it.");
+        }
+
         #region IExtensionService Implementation
 
         /// <summary>
@@ -73,9 +100,16 @@ namespace NUnit.Engine.Services
         /// and using the contained '.addins' files to direct the search.
         /// </summary>
         /// <param name="initialDirectory">Path to the initial directory.</param>
+        /// <summary>
+        /// Obsolete: adds a directory to be searched when the service starts.
+        /// Throws once the service has started.
+        /// </summary>
+        [Obsolete("Add the directory to ITestEngine.ExtensionDirectories before the engine is initialized. This method will be removed in 5.0.")]
         public void FindExtensionAssemblies(string initialDirectory)
         {
-            _extensionManager.FindExtensionAssemblies(initialDirectory);
+            CheckNotStarted();
+
+            _extensionDirectories.Add(initialDirectory);
         }
 
         /// <summary>
@@ -103,7 +137,13 @@ namespace NUnit.Engine.Services
         /// If extensions have not yet been loaded, examine all candidate assemblies
         /// and load them. Subsequent calls are ignored.
         /// </summary>
-        public void InstallExtensions() => _extensionManager.InstallExtensions();
+        /// <summary>
+        /// Obsolete: does nothing, because extensions are installed when the service starts.
+        /// </summary>
+        [Obsolete("Extensions are installed when the engine is initialized. Remove this call. This method will be removed in 5.0.")]
+        public void InstallExtensions()
+        {
+        }
 
         /// <summary>
         /// Get extension objects for all nodes of a given type
@@ -177,6 +217,12 @@ namespace NUnit.Engine.Services
 
                 var thisAssembly = Assembly.GetExecutingAssembly();
                 _extensionManager.FindExtensionAssemblies(thisAssembly);
+
+                foreach (string directory in _extensionDirectories)
+                    _extensionManager.FindExtensionAssemblies(directory);
+
+                // Every candidate is known now, so the best version of each can be installed.
+                _extensionManager.InstallExtensions();
 
                 Status = ServiceStatus.Started;
             }
