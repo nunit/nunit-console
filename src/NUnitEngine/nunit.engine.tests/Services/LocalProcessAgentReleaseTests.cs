@@ -225,6 +225,54 @@ namespace NUnit.Engine.Services
             Assert.That(() => _agency.ReturnAgent(_agent), Throws.InvalidOperationException);
         }
 
+        [Test]
+        public void TerminateAgentKillsTheProcessWithoutReportingAnExit()
+        {
+            StartChild(0, keepRunning: true);
+            var store = LocalProcessAgentTestAccess.GetStore(_localProvider);
+            store.Register(_agent);
+
+            // Wire the exit callback the way the provider does for agents it launches.
+            // .NET Framework can raise Exited a second time, after this test has ended,
+            // so the handler uses only locals, and its signal is never disposed.
+            var provider = _localProvider;
+            var process = _process!;
+            var exitHandled = new System.Threading.ManualResetEventSlim();
+            EventHandler onExited = (_, _) =>
+            {
+                provider.OnAgentExit(process);
+                exitHandled.Set();
+            };
+            provider._agentProcessIndex[process] = _agent.Id;
+            process.EnableRaisingEvents = true;
+            process.Exited += onExited;
+            bool exitReported = false;
+            provider.AgentExited += (_, _) => exitReported = true;
+
+            try
+            {
+                Assert.That(provider.TerminateAgent(_agent.Id), Is.True);
+
+                Assert.That(process.HasExited, Is.True, "The agent process is still running");
+                Assert.That(store.IsAgentActive(_agent.Id), Is.False, "The agent was not marked terminated");
+                Assert.That(exitHandled.Wait(10000), Is.True, "The exit callback did not run");
+                Assert.That(exitReported, Is.False, "A requested termination was reported as an unexpected exit");
+
+                provider.ReturnAgent(_agent);
+                _agent.DidNotReceive().Stop();
+            }
+            finally
+            {
+                process.Exited -= onExited;
+            }
+        }
+
+        [Test]
+        public void TerminateAgentReturnsFalseForUnknownAgent()
+        {
+            Assert.That(_localProvider.TerminateAgent(Guid.NewGuid()), Is.False);
+        }
+
         private void Release(bool throughRunner)
         {
             if (throughRunner)

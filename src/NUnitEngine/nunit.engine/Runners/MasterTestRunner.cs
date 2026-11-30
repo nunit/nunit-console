@@ -9,11 +9,13 @@ using System.IO;
 using System.Reflection;
 using System.Runtime;
 using System.Text;
+using System.Threading;
 using System.Timers;
 using System.Xml;
 using NUnit.Common;
 using NUnit.Engine.Services;
 using TestCentric.Metadata;
+using Timer = System.Timers.Timer;
 
 namespace NUnit.Engine.Runners
 {
@@ -49,9 +51,12 @@ namespace NUnit.Engine.Runners
         private WorkItemTracker _workItemTracker = new WorkItemTracker();
 
         private int _testRunTimeout;
-        private Timer? _testRunTimer;
 
         private const int WAIT_FOR_CANCEL_TO_COMPLETE = 5000;
+
+        // How long a run timeout waits for RequestStop to work before
+        // calling ForcedStop. Settable so tests don't have to wait.
+        internal int StopWaitTimeout { get; set; } = WAIT_FOR_CANCEL_TO_COMPLETE;
 
         public MasterTestRunner(IServiceLocator services, TestPackage package)
         {
@@ -99,10 +104,42 @@ namespace NUnit.Engine.Runners
             get { return LoadResult is not null; }
         }
 
+        // Non-zero while a run is in progress. Set and cleared with
+        // Interlocked so two concurrent Run calls can't both start.
+        private int _runInProgress;
+
+        // Set when ForcedStop is called during a run, so the run reports
+        // items that never finished as cancelled.
+        private volatile bool _forcedStopRequested;
+
+        // The run in progress, if any. A run timeout acts only on the run that
+        // created it, so starting, ending and timing out a run all take this lock.
+        private readonly object _runLock = new object();
+        private RunState? _currentRun;
+
+        // What belongs to one run: its timeout timer and its own completion signal,
+        // so a later run on the same runner can't be mistaken for it.
+        private sealed class RunState
+        {
+            public ManualResetEventSlim Completed { get; } = new ManualResetEventSlim(false);
+
+            public Timer? Timer { get; set; }
+
+            public void StopTimer()
+            {
+                if (Timer is not null)
+                {
+                    Timer.Stop();
+                    Timer.Dispose();
+                    Timer = null;
+                }
+            }
+        }
+
         /// <summary>
         /// Get a flag indicating whether a test is running
         /// </summary>
-        public bool IsTestRunning { get; private set; }
+        public bool IsTestRunning => Volatile.Read(ref _runInProgress) != 0;
 
         /// <summary>
         /// Load a TestPackage for possible execution.The
@@ -110,8 +147,11 @@ namespace NUnit.Engine.Runners
         /// for consumption by clients.
         /// </summary>
         /// <returns>An XmlNode representing the loaded assembly.</returns>
+        /// <exception cref="InvalidOperationException">If a test run is in progress</exception>
         public XmlNode Load()
         {
+            EnsureNoRunInProgress(nameof(Load));
+
             LoadResult = AdjustResultForProjects(GetEngineRunner().Load()).MakeTestRunResult(TestPackage);
 
             return LoadResult.Xml;
@@ -121,8 +161,11 @@ namespace NUnit.Engine.Runners
         /// Unload any loaded TestPackage. If none is loaded,
         /// the call is ignored.
         /// </summary>
+        /// <exception cref="InvalidOperationException">If a test run is in progress</exception>
         public void Unload()
         {
+            EnsureNoRunInProgress(nameof(Unload));
+
             UnloadPackage();
         }
 
@@ -130,9 +173,11 @@ namespace NUnit.Engine.Runners
         /// Reload the currently loaded test package.
         /// </summary>
         /// <returns>An XmlNode representing the loaded package</returns>
-        /// <exception cref="InvalidOperationException">If no package has been loaded</exception>
+        /// <exception cref="InvalidOperationException">If no package has been loaded or a test run is in progress</exception>
         public XmlNode Reload()
         {
+            EnsureNoRunInProgress(nameof(Reload));
+
             LoadResult = AdjustResultForProjects(GetEngineRunner().Reload()).MakeTestRunResult(TestPackage);
 
             return LoadResult.Xml;
@@ -144,8 +189,11 @@ namespace NUnit.Engine.Runners
         /// </summary>
         /// <param name="filter">A TestFilter</param>
         /// <returns>The count of test cases.</returns>
+        /// <exception cref="InvalidOperationException">If a test run is in progress</exception>
         public int CountTestCases(TestFilter filter)
         {
+            EnsureNoRunInProgress(nameof(CountTestCases));
+
             return GetEngineRunner().CountTestCases(filter);
         }
 
@@ -157,8 +205,11 @@ namespace NUnit.Engine.Runners
         /// <param name="listener">An ITestEventHandler to receive events</param>
         /// <param name="filter">A TestFilter used to select tests</param>
         /// <returns>An XmlNode giving the result of the test execution</returns>
+        /// <exception cref="InvalidOperationException">If a test run is already in progress</exception>
         public XmlNode Run(ITestEventListener? listener, TestFilter filter)
         {
+            BeginRun();
+
             return RunTests(listener, filter).Xml;
         }
 
@@ -168,8 +219,13 @@ namespace NUnit.Engine.Runners
         /// </summary>
         /// <param name="listener">The listener that is notified as the run progresses</param>
         /// <param name="filter">A TestFilter used to select tests</param>
+        /// <exception cref="InvalidOperationException">If a test run is already in progress</exception>
         public ITestRun RunAsync(ITestEventListener? listener, TestFilter filter)
         {
+            // Mark the run as started before returning, so that a caller
+            // can't slip in another command before the worker starts.
+            BeginRun();
+
             return RunTestsAsync(listener, filter);
         }
 
@@ -178,42 +234,29 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public void RequestStop() => _engineRunner?.RequestStop();
 
+        /// <summary>
+        /// Force the ongoing test run to stop. Lower-level runners kill agent
+        /// processes where they can. When the run returns, any tests or suites
+        /// that never reported completion are reported as cancelled. If no test
+        /// is running, the call is passed on but has no effect here.
+        /// </summary>
         public void ForcedStop()
         {
-            if (_engineRunner is not null)
-            {
-                _engineRunner.ForcedStop();
+            if (_engineRunner is null)
+                return;
 
-#if USE_WORK_ITEM_TRACKER
-                // Framework drivers should handle ForcedStop() by cancelling all tests and notifying
-                // us of the completion of any tests that were running. However, this feature
-                // may be absent in some frameworks or may be broken and we may not pass on the
-                // notifications needed by some runners. In fact, such a bug is present in the
-                // NUnit framework through release 3.12 and motivated the following code.
-                //
-                // We try to make up for the potential problem here by notifying the listeners
-                // of the completion of every pending WorkItem, that is, one that started but
-                // never sent a completion event.
+            lock (_runLock)
+                ForcedStopCurrentRun();
+        }
 
-                if (!_workItemTracker.WaitForCompletion(WAIT_FOR_CANCEL_TO_COMPLETE))
-                {
-                    _workItemTracker.SendPendingTestCompletionEvents(_eventDispatcher);
+        // The caller holds _runLock, so no run can start or end meanwhile.
+        private void ForcedStopCurrentRun()
+        {
+            // Set before the stop, since the run may return as soon as it happens.
+            if (_currentRun is not null)
+                _forcedStopRequested = true;
 
-                    // Indicate we are no longer running
-                    IsTestRunning = false;
-
-                    // Signal completion of the run
-                    _eventDispatcher.OnTestEvent($"<test-run id='{TestPackage.ID}' result='Failed' label='Cancelled' />");
-
-                    // Since we were not notified of the completion of some items, we can't trust
-                    // that they were actually stopped by the framework. To make sure nothing is
-                    // left running, we unload the tests. By unloading only the lower-level engine
-                    // runner and not the MasterTestRunner itself, we allow the tests to be loaded
-
-                    _engineRunner.Unload();
-                }
-#endif
-            }
+            _engineRunner?.ForcedStop();
         }
 
         /// <summary>
@@ -222,8 +265,11 @@ namespace NUnit.Engine.Runners
         /// </summary>
         /// <param name="filter">A TestFilter used to select tests</param>
         /// <returns>An XmlNode representing the tests found.</returns>
+        /// <exception cref="InvalidOperationException">If a test run is in progress</exception>
         public XmlNode Explore(TestFilter filter)
         {
+            EnsureNoRunInProgress(nameof(Explore));
+
             if (LoadResult is null)
                 LoadResult = AdjustResultForProjects(GetEngineRunner().Explore(filter)).MakeTestRunResult(TestPackage);
 
@@ -243,8 +289,13 @@ namespace NUnit.Engine.Runners
         {
             if (!_disposed)
             {
-                if (disposing && _engineRunner is not null)
-                    _engineRunner.Dispose();
+                if (disposing)
+                {
+                    StopRunTimer();
+
+                    if (_engineRunner is not null)
+                        _engineRunner.Dispose();
+                }
 
                 _disposed = true;
             }
@@ -430,28 +481,79 @@ namespace NUnit.Engine.Runners
             return GetEngineRunner().CountTestCases(filter);
         }
 
+        // Marks the start of a run. Only RequestStop and ForcedStop are
+        // passed on to the engine runner until EndRun is called.
+        private void BeginRun()
+        {
+            if (Interlocked.CompareExchange(ref _runInProgress, 1, 0) != 0)
+                throw new InvalidOperationException("A test run is already in progress.");
+
+            lock (_runLock)
+            {
+                _forcedStopRequested = false;
+                _currentRun = new RunState();
+            }
+        }
+
+        private void EndRun()
+        {
+            RunState? run;
+            lock (_runLock)
+            {
+                run = _currentRun;
+                _currentRun = null;
+                run?.StopTimer();
+            }
+
+            Volatile.Write(ref _runInProgress, 0);
+            run?.Completed.Set();
+        }
+
+        private void StopRunTimer()
+        {
+            lock (_runLock)
+                _currentRun?.StopTimer();
+        }
+
+        private void EnsureNoRunInProgress(string operation)
+        {
+            if (IsTestRunning)
+                throw new InvalidOperationException($"{operation} cannot be called while a test run is in progress.");
+        }
+
         /// <summary>
         /// Run the tests in the loaded TestPackage and return a test result. The tests
         /// are run synchronously and the listener interface is notified as it progresses.
+        /// The caller must have called BeginRun. The run is ended here, whether it
+        /// completes or throws.
         /// </summary>
         /// <param name="listener">An ITestEventHandler to receive events</param>
         /// <param name="filter">A TestFilter used to select tests</param>
         /// <returns>A TestEngineResult giving the result of the test execution</returns>
         private TestEngineResult RunTests(ITestEventListener? listener, TestFilter filter)
         {
+            try
+            {
+                return RunTestsWhileMarkedRunning(listener, filter);
+            }
+            catch
+            {
+                EndRun();
+                throw;
+            }
+        }
+
+        private TestEngineResult RunTestsWhileMarkedRunning(ITestEventListener? listener, TestFilter filter)
+        {
             _eventDispatcher.Listeners.Clear();
-#if USE_WORK_ITEM_TRACKER
             _workItemTracker.Clear();
             _eventDispatcher.Listeners.Add(_workItemTracker);
-#endif
 
             if (listener is not null)
                 _eventDispatcher.Listeners.Add(listener);
 
             foreach (var extension in _extensionService.GetExtensions<ITestEventListener>())
                 _eventDispatcher.Listeners.Add(extension);
-
-            IsTestRunning = true;
 
             string clrVersion;
             string engineVersion;
@@ -472,13 +574,18 @@ namespace NUnit.Engine.Runners
 
             if (_testRunTimeout > 0)
             {
-                _testRunTimer = new Timer(_testRunTimeout)
+                lock (_runLock)
                 {
-                    AutoReset = false,
-                    Enabled = true
-                };
-
-                _testRunTimer.Elapsed += OnTestRunTimeout;
+                    var run = _currentRun;
+                    if (run is not null)
+                    {
+                        // The handler is bound to this run, not to whatever run is current later.
+                        var timer = new Timer(_testRunTimeout) { AutoReset = false };
+                        timer.Elapsed += (_, _) => OnTestRunTimeout(run);
+                        run.Timer = timer;
+                        timer.Start();
+                    }
+                }
             }
 
             long startTicks = Stopwatch.GetTimestamp();
@@ -486,6 +593,12 @@ namespace NUnit.Engine.Runners
             // Separate calls to allow easy debugging.
             // First Run the test getting a result with separate XML for each assembly
             var initialResult = GetEngineRunner().Run(_eventDispatcher, filter);
+
+            // After a forced stop, tests and suites that were running may never
+            // report completion, for example because their agent was killed.
+            // Report them as cancelled, so that listeners see every item finish.
+            if (_forcedStopRequested)
+                _workItemTracker.SendPendingTestCompletionEvents(_eventDispatcher);
 
             // Next adjust the results adding aggregate layers for each project
             var adjustedResult = AdjustResultForProjects(initialResult);
@@ -507,28 +620,37 @@ namespace NUnit.Engine.Runners
             finalResult.Xml.AddAttribute("end-time", XmlConvert.ToString(DateTime.UtcNow, "u"));
             finalResult.Xml.AddAttribute("duration", duration.ToString("0.000000", NumberFormatInfo.InvariantInfo));
 
-            IsTestRunning = false;
+            // End the run before sending the final event, so that a listener
+            // may respond to it by calling Explore, Reload or another run.
+            EndRun();
 
             _eventDispatcher.OnTestEvent(finalResult.Xml.OuterXml);
 
             return finalResult;
         }
 
-        private void OnTestRunTimeout(object? sender, ElapsedEventArgs e)
+        private void OnTestRunTimeout(RunState run)
         {
-            // Unlikely as it is, let's see if we can stop this cooperatively
-            RequestStop();
-            // TODO: Should we wait for run complete if we are not using WorkItemTracker?
+            // The timer may fire just as its run ends, or that run may end and
+            // another start while this handler runs. Act only on our own run.
+            lock (_runLock)
+            {
+                if (!ReferenceEquals(_currentRun, run))
+                    return;
+            }
 
-            // We wait for the cooperative stop and do a forced stop if it fails.
-            // WaitForCompletion will actually be called twice, once here and
-            // again in ForcedStop(), so the wait is doubled but no harm done.
-            // ForcedStop() also calls _workItemTracker to try to fix up any
-            // in-flight items and produce as informative a result as possible.
-#if USE_WORK_ITEM_TRACKER
-            if (!_workItemTracker.WaitForCompletion(WAIT_FOR_CANCEL_TO_COMPLETE))
-                ForcedStop();
-#endif
+            // Try a cooperative stop first, then force it if our run doesn't end.
+            RequestStop();
+
+            if (run.Completed.Wait(StopWaitTimeout))
+                return;
+
+            // Check again under the lock, so a new run can't start before the stop.
+            lock (_runLock)
+            {
+                if (ReferenceEquals(_currentRun, run))
+                    ForcedStopCurrentRun();
+            }
         }
 
         private AsyncTestEngineResult RunTestsAsync(ITestEventListener? listener, TestFilter filter)

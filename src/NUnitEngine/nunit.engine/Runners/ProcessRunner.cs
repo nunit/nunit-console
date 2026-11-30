@@ -23,6 +23,10 @@ namespace NUnit.Engine.Runners
         private ITestAgent? _agent;
         private ITestEngineRunner? _remoteRunner;
 
+        // Set by ForcedStop when it kills the agent process. Until the agent is
+        // released, a failed run is reported as cancelled and Unload skips the dead agent.
+        private volatile bool _agentTerminated;
+
         public ProcessRunner(IServiceLocator services, TestPackage package) : base(services, package)
         {
             _agency = Services.GetService<TestAgentService>();
@@ -90,6 +94,13 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public override void UnloadPackage()
         {
+            if (_agentTerminated)
+            {
+                // The agent process is gone, so there is nothing to unload.
+                _remoteRunner = null;
+                return;
+            }
+
             try
             {
                 if (_remoteRunner is not null)
@@ -161,6 +172,12 @@ namespace NUnit.Engine.Runners
 
                 return result;
             }
+            catch (Exception e) when (_agentTerminated)
+            {
+                log.Info($"Run of {TestPackage.Name} was forcibly stopped: {e.Message}");
+                ReleaseTerminatedAgent();
+                return CreateCancelledResult();
+            }
             catch (Exception e)
             {
                 log.Error("Failed to run remote tests {0}", ExceptionHelper.BuildMessageAndStackTrace(e));
@@ -212,19 +229,60 @@ namespace NUnit.Engine.Runners
         }
 
         /// <summary>
-        /// Force the current test run to stop, killing threads or processes if necessary.
-        /// If no tests are running, the call is ignored.
+        /// Force the current test run to stop by killing the agent process. If the
+        /// agent's provider can't terminate it, the request is passed on to the agent.
+        /// If there is no agent, the call is ignored.
         /// </summary>
         public override void ForcedStop()
         {
+            var agent = _agent;
+            if (agent is null)
+                return;
+
             try
             {
+                // Set before the kill, since the run thread sees the broken connection at once.
+                _agentTerminated = true;
+
+                if (_agency.TerminateAgent(agent))
+                {
+                    log.Info("Terminated the agent for " + TestPackage.Name);
+                    return;
+                }
+
+                _agentTerminated = false;
                 _remoteRunner?.ForcedStop();
             }
             catch (Exception e)
             {
+                _agentTerminated = false;
                 log.Error("Failed to stop the remote run. {0}", ExceptionHelper.BuildMessageAndStackTrace(e));
             }
+        }
+
+        // Returns a terminated agent to its provider, so that the next
+        // call acquires a new agent.
+        private void ReleaseTerminatedAgent()
+        {
+            _remoteRunner = null;
+
+            if (_agent is not null)
+            {
+                try
+                {
+                    _agency.ReturnAgent(_agent);
+                }
+                catch (Exception e)
+                {
+                    log.Warning("Failed to return the terminated agent. {0}", ExceptionHelper.BuildMessageAndStackTrace(e));
+                }
+                finally
+                {
+                    _agent = null;
+                }
+            }
+
+            _agentTerminated = false;
         }
         protected override void Dispose(bool disposing)
         {
@@ -276,6 +334,10 @@ namespace NUnit.Engine.Runners
         [MemberNotNull(nameof(_agent), nameof(_remoteRunner))]
         private void CreateAgentAndRunnerIfNeeded()
         {
+            // An agent killed while no run was in progress is replaced here.
+            if (_agentTerminated)
+                ReleaseTerminatedAgent();
+
             if (_agent is null)
             {
                 // Increase the timeout to give time to attach a debugger
@@ -302,6 +364,16 @@ namespace NUnit.Engine.Runners
             if (agentExitMessage is not null)
                 e = new NUnitEngineException(agentExitMessage, e);
 
+            return CreateFailedResult("Error", ExceptionHelper.BuildMessage(e), ExceptionHelper.BuildMessageAndStackTrace(e));
+        }
+
+        private TestEngineResult CreateCancelledResult()
+        {
+            return CreateFailedResult("Cancelled", "The test run was forcibly stopped and the agent process was terminated.", null);
+        }
+
+        private TestEngineResult CreateFailedResult(string label, string message, string? stackTrace)
+        {
             var suite = XmlHelper.CreateTopLevelElement("test-suite");
             XmlHelper.AddAttribute(suite, "type", "Assembly");
             XmlHelper.AddAttribute(suite, "id", TestPackage.ID);
@@ -310,7 +382,7 @@ namespace NUnit.Engine.Runners
             XmlHelper.AddAttribute(suite, "runstate", "NotRunnable");
             XmlHelper.AddAttribute(suite, "testcasecount", "1");
             XmlHelper.AddAttribute(suite, "result", "Failed");
-            XmlHelper.AddAttribute(suite, "label", "Error");
+            XmlHelper.AddAttribute(suite, "label", label);
             XmlHelper.AddAttribute(suite, "start-time", DateTime.UtcNow.ToString("u"));
             XmlHelper.AddAttribute(suite, "end-time", DateTime.UtcNow.ToString("u"));
             XmlHelper.AddAttribute(suite, "duration", "0.001");
@@ -322,8 +394,9 @@ namespace NUnit.Engine.Runners
             XmlHelper.AddAttribute(suite, "asserts", "0");
 
             var failure = suite.AddElement("failure");
-            failure.AddElementWithCDataSection("message", ExceptionHelper.BuildMessage(e));
-            failure.AddElementWithCDataSection("stack-trace", ExceptionHelper.BuildMessageAndStackTrace(e));
+            failure.AddElementWithCDataSection("message", message);
+            if (stackTrace is not null)
+                failure.AddElementWithCDataSection("stack-trace", stackTrace);
 
             return new TestEngineResult(suite);
         }

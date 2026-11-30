@@ -53,6 +53,9 @@ namespace NUnit.Engine.Runners
             public string Name { get; }
             public Dictionary<string, string> Properties { get; }
 
+            public string GetProperty(string name) =>
+                Properties.TryGetValue(name, out var value) ? value : string.Empty;
+
             public int CompareTo(InProgressItem? other)
             {
                 // for signaling purposes, return in reverse order
@@ -119,11 +122,11 @@ namespace NUnit.Engine.Runners
                     writer.WriteStartElement(isSuite ? "test-suite" : "test-case");
 
                     if (isSuite)
-                        writer.WriteAttributeString("type", item.Properties["type"]);
+                        writer.WriteAttributeString("type", item.GetProperty("type"));
 
-                    writer.WriteAttributeString("id", item.Properties["id"]);
-                    writer.WriteAttributeString("name", item.Properties["name"]);
-                    writer.WriteAttributeString("fullname", item.Properties["fullname"]);
+                    writer.WriteAttributeString("id", item.GetProperty("id"));
+                    writer.WriteAttributeString("name", item.GetProperty("name"));
+                    writer.WriteAttributeString("fullname", item.GetProperty("fullname"));
                     writer.WriteAttributeString("result", "Failed");
                     writer.WriteAttributeString("label", "Cancelled");
 
@@ -158,8 +161,11 @@ namespace NUnit.Engine.Runners
                     {
                         case "start-test":
                         case "start-suite":
+                            // The tracker sees every event of every run, so a malformed or
+                            // repeated start event must not throw into the event dispatcher.
                             var item = new InProgressItem(_itemOrderNumberCounter++, name, reader);
-                            _itemsInProcess.Add(item.Properties["id"], item);
+                            if (item.Properties.TryGetValue("id", out var startId))
+                                _itemsInProcess[startId] = item;
                             break;
 
                         case "test-case":
