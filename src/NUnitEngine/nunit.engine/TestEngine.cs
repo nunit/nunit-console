@@ -87,6 +87,8 @@ namespace NUnit.Engine
                 int id = Process.GetCurrentProcess().Id;
 #endif
                 var logName = string.Format("InternalTrace.{0}.log", id);
+                // The host may name a work directory that doesn't exist yet.
+                Directory.CreateDirectory(WorkDirectory);
                 InternalTrace.Initialize(Path.Combine(WorkDirectory, logName), InternalTraceLevel);
             }
 
