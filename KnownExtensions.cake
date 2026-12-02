@@ -25,13 +25,16 @@ public static class KnownExtensions
         "NUnit.Extension.Net90PluggableAgent", "nunit-extension-net90-pluggable-agent", "4.1.4-alpha.0.4");
     public static ExtensionSpecifier Net10PluggableAgent = new ExtensionSpecifier(
         "NUnit.Extension.Net10PluggableAgent", "nunit-extension-net10-pluggable-agent", "4.0.1-alpha.0.4");
+    public static ExtensionSpecifier Net11PluggableAgent = new ExtensionSpecifier(
+        "NUnit.Extension.Net11PluggableAgent", "nunit-extension-net11-pluggable-agent", "4.0.0-beta.1");
 
     public static readonly ExtensionSpecifier[] BundledAgents = new ExtensionSpecifier[]
     {
         Net462PluggableAgent,
         Net80PluggableAgent,
         Net90PluggableAgent,
-        Net10PluggableAgent
+        Net10PluggableAgent,
+        Net11PluggableAgent
     };
 
     public static IEnumerable<PackageReference> BundledNuGetAgents =>

@@ -92,7 +92,8 @@ PackageDefinition NUnitConsoleRunnerNuGetPackage = new NuGetPackage(
         //HasDependency(KnownExtensions.Net462PluggableAgent.NuGetPackage).LatestDevBuild,
         //HasDependency(KnownExtensions.Net80PluggableAgent.NuGetPackage).LatestDevBuild,
         //HasDependency(KnownExtensions.Net90PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage).LatestDevBuild
+        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage).LatestDevBuild,
+        //HasDependency(KnownExtensions.Net11PluggableAgent.NuGetPackage).LatestDevBuild
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory
         + $"NUnit.ConsoleRunner.{BuildSettings.PackageVersion}/tools/nunit-console.exe"),
@@ -114,7 +115,8 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new DotNetToolPackage(
         //HasDependency(KnownExtensions.Net462PluggableAgent.NuGetPackage).LatestDevBuild,
         //HasDependency(KnownExtensions.Net80PluggableAgent.NuGetPackage).LatestDevBuild,
         //HasDependency(KnownExtensions.Net90PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage).LatestDevBuild
+        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage).LatestDevBuild,
+        //HasDependency(KnownExtensions.Net11PluggableAgent.NuGetPackage).LatestDevBuild
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory + "nunit.exe"),
     tests: NetCoreRunnerTests);

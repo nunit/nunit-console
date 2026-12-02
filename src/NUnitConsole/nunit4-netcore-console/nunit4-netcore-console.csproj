@@ -73,6 +73,7 @@
     <PackageReference Include="NUnit.Extension.Net80PluggableAgent" />
     <PackageReference Include="NUnit.Extension.Net90PluggableAgent" />
     <PackageReference Include="NUnit.Extension.Net10PluggableAgent" />
+    <PackageReference Include="NUnit.Extension.Net11PluggableAgent" />
   </ItemGroup>
 
 </Project>
