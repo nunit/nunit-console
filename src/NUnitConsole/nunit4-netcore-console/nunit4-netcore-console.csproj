@@ -64,7 +64,7 @@
   
   <ItemGroup>
     <ProjectReference Include="..\..\NUnitEngine\nunit.engine\nunit.engine.csproj" />
-    <ProjectReference Include="..\..\NUnitCommon\nunit.common\nunit.common.csproj" />
+    <PackageReference Include="NUnit.Common" />
   </ItemGroup>
 
   <ItemGroup>

@@ -42,22 +42,6 @@ var RUNNER_DESCRIPTION =
       "This package includes the console runner and test engine for version 3 and higher of the NUnit unit-testing framework." +
       "\r\n\nAny extensions, if needed, may be installed as separate packages.";
 
-PackageDefinition NUnitCommonPackage = new NuGetPackage(
-    id: "NUnit.Common",
-    source: BuildSettings.SourceDirectory + "NUnitCommon/nunit.common/nunit.common.csproj",
-    checks: new PackageCheck[]
-    {
-        HasFile("LICENSE.txt"),
-        HasDirectory("lib/net462").WithFile("nunit.common.dll"),
-        HasDirectory("lib/netstandard2.0").WithFile("nunit.common.dll"),
-        HasDependency("NUnit.Engine.Api").LatestDevBuild
-    },
-    symbols: new PackageCheck[]
-    {
-        HasDirectory("lib/net462").WithFile("nunit.common.pdb"),
-        HasDirectory("lib/netstandard2.0").WithFile("nunit.common.pdb"),
-    });
-
 PackageDefinition NUnitEnginePackage = new NuGetPackage(
     id: "NUnit.Engine",
     source: BuildSettings.SourceDirectory + "NUnitEngine/nunit.engine/nunit.engine.csproj",
@@ -67,7 +51,7 @@ PackageDefinition NUnitEnginePackage = new NuGetPackage(
         HasDirectory("lib/net462").WithFile("nunit.engine.dll"),
         HasDirectory("lib/net10.0").WithFile("nunit.engine.dll"),
         HasDependency("NUnit.Engine.Api").LatestDevBuild,
-        HasDependency("NUnit.Common"), // No version check as we build this here
+        HasDependency("NUnit.Common"),
         HasDependency("NUnit.Extensibility").LatestDevBuild
     },
     symbols: new PackageCheck[]
@@ -122,7 +106,6 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new DotNetToolPackage(
 // Add all packages to BuildSettings in order they should be build.
 // Dependencies must precede all the packages that depend on them.
 BuildSettings.Packages.AddRange(new PackageDefinition[] {
-    NUnitCommonPackage,
     NUnitEnginePackage,
     NUnitConsoleRunnerNuGetPackage,
     NUnitConsoleRunnerDotNetToolPackage
