@@ -75,14 +75,15 @@ namespace NUnit.Engine.Services
         /// Returns true if an agent can be found, which is suitable
         /// for running the provided test package. If the package requests
         /// an agent by name, only the provider of that agent is consulted.
+        /// If it requests an agent type, only providers of that type are consulted.
         /// </summary>
         /// <param name="package">A TestPackage</param>
         public bool IsAgentAvailable(TestPackage package)
         {
-            if (TryGetRequestedAgentName(package, out string? requestedAgent))
-                return FindProviderForAgent(requestedAgent)?.IsAgentAvailable(package) ?? false;
+            if (!TrySelectProviders(package, out var candidates, out _))
+                return false;
 
-            foreach (var agentSource in _providers)
+            foreach (var agentSource in candidates)
                 if (agentSource.IsAgentAvailable(package))
                     return true;
             return false;
@@ -91,11 +92,14 @@ namespace NUnit.Engine.Services
         /// <summary>
         /// Return an agent, which best matches the criteria defined
         /// in a TestPackage. If the package requests an agent by name,
-        /// only the provider of that agent is consulted.
+        /// only the provider of that agent is consulted. If it requests
+        /// an agent type, only providers of that type are consulted.
         /// </summary>
         /// <param name="package">The test package to be run</param>
         /// <returns>An ITestAgent</returns>
-        /// <exception cref="InvalidOperationException">If no suitable agent is available.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// If no suitable agent is available, or the requested name and type are invalid or conflict.
+        /// </exception>
         /// <remarks>Virtual to allow substitution of agents in testing.</remarks>
         public virtual ITestAgent GetAgent(TestPackage package)
         {
@@ -103,21 +107,25 @@ namespace NUnit.Engine.Services
             string runtimeSetting = package.Settings.GetValueOrDefault(SettingDefinitions.TargetFrameworkName);
             Guard.OperationValid(runtimeSetting.Length > 0, "GetAgent called with no target runtime specified");
 
+            if (!TrySelectProviders(package, out var candidates, out string? error))
+                throw new InvalidOperationException(error);
+
             if (TryGetRequestedAgentName(package, out string? requestedAgent))
             {
-                var provider = FindProviderForAgent(requestedAgent)
-                    ?? throw new InvalidOperationException($"No agent named '{requestedAgent}' is available.");
-
                 // No fallback to other providers: the user asked for this agent specifically.
+                var provider = candidates[0];
                 if (!provider.IsAgentAvailable(package))
                     throw new InvalidOperationException($"Agent '{requestedAgent}' cannot run package {package.Name}.");
 
                 return AcquireAgent(provider, package);
             }
 
-            foreach (var agentSource in _providers)
+            foreach (var agentSource in candidates)
                 if (agentSource.IsAgentAvailable(package))
                     return AcquireAgent(agentSource, package);
+
+            if (TryGetRequestedAgentType(package, out string? requestedType, out _))
+                throw new InvalidOperationException($"No available agent of type '{requestedType}' can run package {package.Name}.");
 
             throw new InvalidOperationException("No available agent matches the TestPackage");
         }
@@ -127,14 +135,107 @@ namespace NUnit.Engine.Services
             var agent = provider.GetAgent(package);
             lock (_agentOwners)
                 _agentOwners.Add(agent.Id, new AgentOwnership(agent, provider));
+
+            if (TryGetSelectedAgentType(provider, package, out TestAgentType selectedType))
+                package.ApplySetting(SettingDefinitions.SelectedAgentType.WithValue(selectedType.ToString()), false);
+
             log.Debug($"Returning agent {agent.Id:B}");
             return agent;
+        }
+
+        /// <summary>
+        /// Works out which providers may be consulted for a package, based on the agent
+        /// name and type it requests. Returns false, with an error message the runner can
+        /// show, if the request is invalid or can't be satisfied by any provider.
+        /// </summary>
+        private bool TrySelectProviders(TestPackage package, out IList<ITestAgentProvider> candidates, [NotNullWhen(false)] out string? error)
+        {
+            candidates = Array.Empty<ITestAgentProvider>();
+            error = null;
+
+            bool typeRequested = TryGetRequestedAgentType(package, out string? typeName, out TestAgentType requestedType);
+            if (typeName is not null && !typeRequested)
+            {
+                error = $"Unknown agent type '{typeName}'. Valid types are {string.Join(", ", typeof(TestAgentType).GetEnumNames())}.";
+                return false;
+            }
+
+            if (TryGetRequestedAgentName(package, out string? requestedAgent))
+            {
+                var provider = FindProviderForAgent(requestedAgent);
+                if (provider is null)
+                {
+                    error = $"No agent named '{requestedAgent}' is available.";
+                    return false;
+                }
+
+                if (typeRequested && !provider.AvailableAgents.Any(info => info.AgentType == requestedType))
+                {
+                    error = $"Agent '{typeName}' is not of the requested agent type '{requestedAgent}'.";
+                    return false;
+                }
+
+                candidates = new[] { provider };
+                return true;
+            }
+
+            if (typeRequested)
+            {
+                candidates = _providers.Where(p => p.AvailableAgents.Any(info => info.AgentType == requestedType)).ToList();
+                if (candidates.Count == 0)
+                {
+                    error = $"No agent of type '{typeName}' is available.";
+                    return false;
+                }
+
+                return true;
+            }
+
+            candidates = _providers;
+            return true;
         }
 
         private static bool TryGetRequestedAgentName(TestPackage package, [NotNullWhen(true)] out string? agentName)
         {
             agentName = package.Settings.GetValueOrDefault(SettingDefinitions.RequestedAgentName);
             return !string.IsNullOrEmpty(agentName);
+        }
+
+        /// <summary>
+        /// Gets the requested agent type, if any. Returns false if no type is requested, or if the
+        /// requested name isn't a <see cref="TestAgentType"/>; the name is then non-null.
+        /// </summary>
+        private static bool TryGetRequestedAgentType(TestPackage package, out string? typeName, out TestAgentType agentType)
+        {
+            agentType = default;
+            typeName = package.Settings.GetValueOrDefault(SettingDefinitions.RequestedAgentType);
+            if (string.IsNullOrEmpty(typeName))
+            {
+                typeName = null;
+                return false;
+            }
+
+            // Enum.TryParse also accepts numbers, so require a defined name.
+            return Enum.TryParse(typeName, out agentType);
+        }
+
+        /// <summary>
+        /// Gets the type of the agent a provider has just selected, from the name the provider
+        /// recorded. If that name isn't one the provider publishes, or no name was recorded,
+        /// the type is still known when all the provider's agents are of one type.
+        /// </summary>
+        private static bool TryGetSelectedAgentType(ITestAgentProvider provider, TestPackage package, out TestAgentType agentType)
+        {
+            string selectedName = package.Settings.GetValueOrDefault(SettingDefinitions.SelectedAgentName);
+            var agents = provider.AvailableAgents;
+            var named = agents.Where(info => info.AgentName == selectedName).ToList();
+            var types = (named.Count > 0 ? named : agents)
+                .Select(info => info.AgentType)
+                .Distinct()
+                .ToList();
+
+            agentType = types.Count == 1 ? types[0] : default;
+            return types.Count == 1;
         }
 
         /// <summary>
