@@ -133,14 +133,26 @@ namespace NUnit.Engine.Services
                 Assert.That(() => _provider.GetAgent(package), Throws.InvalidOperationException);
         }
 
-        [TestCase("InProcessAgent", true)]
-        [TestCase("SomeOtherAgent", false)]
-        public void IsAgentAvailable_RespectsRequestedAgentName(string requestedAgent, bool expected)
+        // The in-process agent may be requested by name, by type, or both.
+        [TestCase("InProcessAgent", null, true)]
+        [TestCase("SomeOtherAgent", null, false)]
+        [TestCase(null, "InProcess", true)]
+        [TestCase(null, "LocalProcess", false)]
+        [TestCase("InProcessAgent", "InProcess", true)]
+        [TestCase("InProcessAgent", "LocalProcess", false)]
+        [TestCase(null, "Any", false)]
+        [TestCase("InProcessAgent", "Any", false)]
+        [TestCase(null, "1", false)]
+        [TestCase("SomeOtherAgent", "InProcess", false)]
+        public void IsAgentAvailable_RespectsRequestedAgentNameAndType(string? requestedAgent, string? requestedType, bool expected)
         {
             var package = new TestPackage("dummy.dll").SubPackages[0];
             package.AddSetting(SettingDefinitions.ImageTargetFrameworkName.WithValue(AGENT_RUNTIME.FullName), true);
             package.AddSetting(SettingDefinitions.TargetFrameworkName.WithValue(AGENT_RUNTIME.FullName), true);
-            package.AddSetting(SettingDefinitions.RequestedAgentName.WithValue(requestedAgent), true);
+            if (requestedAgent is not null)
+                package.AddSetting(SettingDefinitions.RequestedAgentName.WithValue(requestedAgent), true);
+            if (requestedType is not null)
+                package.AddSetting(SettingDefinitions.RequestedAgentType.WithValue(requestedType), true);
 
             Assert.That(_provider.IsAgentAvailable(package), Is.EqualTo(expected));
         }

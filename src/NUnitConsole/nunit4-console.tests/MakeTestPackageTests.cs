@@ -45,7 +45,7 @@ namespace NUnit.ConsoleRunner
         [TestCase("--workers=0", FrameworkPackageSettings.NumberOfTestWorkers, 0)]
         [TestCase("--mainthread", FrameworkPackageSettings.RunOnMainThread, true)]
         [TestCase("--skipnontestassemblies", "SkipNonTestAssemblies", true)]
-        [TestCase("--inprocess", "RequestedAgentName", "InProcessAgent")]
+        [TestCase("--inprocess", "RequestedAgentType", "InProcess")]
 #if NETCOREAPP
         [TestCase("--list-resolution-stats", "ListResolutionStats", true)]
 #else
@@ -70,6 +70,16 @@ namespace NUnit.ConsoleRunner
 
             Assert.That(package.Settings.HasSetting(key), $"Setting not included for {options}", option);
             Assert.That(package.Settings.GetSetting(key), Is.EqualTo(val), $"{key} not set correctly for {option}");
+        }
+
+        // The in-process agent is requested by type, so the console needn't know its name.
+        [Test]
+        public void InProcessOption_DoesNotRequestAnAgentByName()
+        {
+            var options = ConsoleMocks.Options("test.dll", "--inprocess");
+            var package = ConsoleRunner.MakeTestPackage(options);
+
+            Assert.That(package.Settings.HasSetting(SettingDefinitions.RequestedAgentName), Is.False);
         }
 
         [Test]

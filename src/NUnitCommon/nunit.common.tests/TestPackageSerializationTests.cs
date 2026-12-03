@@ -157,6 +157,8 @@ namespace NUnit.Engine.Internal
                 yield return new TestCaseData(SettingDefinitions.TargetFrameworkName, "TARGET", null).SetName("{m}_TargetFrameworkName");
                 yield return new TestCaseData(SettingDefinitions.RequestedAgentName, "AGENT", null).SetName("{m}_RequestedAgentName");
                 yield return new TestCaseData(SettingDefinitions.SelectedAgentName, "AGENT", null).SetName("{m}_SelectedAgentName");
+                yield return new TestCaseData(SettingDefinitions.RequestedAgentType, "InProcess", null).SetName("{m}_RequestedAgentType");
+                yield return new TestCaseData(SettingDefinitions.SelectedAgentType, "LocalProcess", null).SetName("{m}_SelectedAgentType");
                 yield return new TestCaseData(SettingDefinitions.RunAsX86, true, null).SetName("{m}_RunAsX86");
                 yield return new TestCaseData(SettingDefinitions.DisposeRunners, true, null).SetName("{m}_DisposeRunners");
                 yield return new TestCaseData(SettingDefinitions.ShadowCopyFiles, true, null).SetName("{m}_ShadowCopyFiles");

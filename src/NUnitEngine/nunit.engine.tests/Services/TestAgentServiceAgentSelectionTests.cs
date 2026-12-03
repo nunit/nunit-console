@@ -10,9 +10,10 @@ using NSubstitute;
 namespace NUnit.Engine.Services
 {
     /// <summary>
-    /// Tests selection of an agent by name, using the RequestedAgentName setting.
-    /// When a name is requested, only the provider that publishes an agent with
-    /// that name is consulted.
+    /// Tests selection of an agent by name and by type, using the RequestedAgentName
+    /// and RequestedAgentType settings. When a name is requested, only the provider
+    /// that publishes an agent with that name is consulted. When a type is requested,
+    /// only providers that publish an agent of that type are consulted.
     /// </summary>
     public class TestAgentServiceAgentSelectionTests
     {
@@ -35,8 +36,8 @@ namespace NUnit.Engine.Services
 
             _agentA = CreateAgent();
             _agentB = CreateAgent();
-            _providerA = CreateProvider("AgentA", _agentA);
-            _providerB = CreateProvider("AgentB", _agentB);
+            _providerA = CreateProvider("AgentA", TestAgentType.LocalProcess, _agentA);
+            _providerB = CreateProvider("AgentB", TestAgentType.InProcess, _agentB);
 
             // Provider A is registered first, so it wins when no name is requested.
             _services = new ServiceContext();
@@ -119,9 +120,137 @@ namespace NUnit.Engine.Services
             Assert.That(_agency.IsAgentActive(_agentB.Id), Is.False);
         }
 
+        [Test]
+        public void GetAgent_TypeRequested_UsesProvidersOfThatTypeOnly()
+        {
+            RequestAgentType("InProcess");
+
+            Assert.That(_agency.GetAgent(_package), Is.SameAs(_agentB));
+            _providerA.DidNotReceiveWithAnyArgs().IsAgentAvailable(default!);
+            _providerA.DidNotReceiveWithAnyArgs().GetAgent(default!);
+        }
+
+        [Test]
+        public void GetAgent_TypeRequestedButNoProviderOfThatType_Throws()
+        {
+            RequestAgentType("RemoteProcess");
+
+            Assert.That(() => _agency.GetAgent(_package),
+                Throws.InvalidOperationException.With.Message.Contains("RemoteProcess"));
+            _providerA.DidNotReceiveWithAnyArgs().GetAgent(default!);
+            _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
+        }
+
+        // Enum.TryParse also accepts numbers and comma-separated names, and Any is only the
+        // enum's zero value, not a type of agent. None of these may be requested.
+        [TestCase("Sideways")]
+        [TestCase("2")]
+        [TestCase("7")]
+        [TestCase("InProcess, LocalProcess")]
+        [TestCase("Any")]
+        public void GetAgent_UnknownTypeRequested_Throws(string requestedType)
+        {
+            RequestAgentType(requestedType);
+
+            Assert.That(() => _agency.GetAgent(_package),
+                Throws.InvalidOperationException.With.Message.EqualTo(
+                    $"Unknown agent type '{requestedType}'. Valid types are InProcess, LocalProcess and RemoteProcess. Leave RequestedAgentType empty to accept the default."));
+            _providerA.DidNotReceiveWithAnyArgs().GetAgent(default!);
+            _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
+        }
+
+        [Test]
+        public void GetAgent_NameAndMatchingTypeRequested_UsesNamedAgent()
+        {
+            RequestAgent("AgentB");
+            RequestAgentType("InProcess");
+
+            Assert.That(_agency.GetAgent(_package), Is.SameAs(_agentB));
+        }
+
+        [Test]
+        public void GetAgent_NameAndConflictingTypeRequested_Throws()
+        {
+            RequestAgent("AgentB");
+            RequestAgentType("LocalProcess");
+
+            Assert.That(() => _agency.GetAgent(_package),
+                Throws.InvalidOperationException.With.Message.EqualTo("Agent 'AgentB' is not of the requested agent type 'LocalProcess'."));
+            _providerA.DidNotReceiveWithAnyArgs().GetAgent(default!);
+            _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
+        }
+
+        // The type must belong to the named agent, not just to another agent of the same provider.
+        [Test]
+        public void GetAgent_NameRequestedWithTypeOfAnotherAgentFromSameProvider_Throws()
+        {
+            _providerB.AvailableAgents.Returns(new[]
+            {
+                new TestAgentInfo("AgentB", TestAgentType.InProcess, NET10),
+                new TestAgentInfo("AgentB2", TestAgentType.LocalProcess, NET10)
+            });
+            RequestAgent("AgentB");
+            RequestAgentType("LocalProcess");
+
+            Assert.That(() => _agency.GetAgent(_package),
+                Throws.InvalidOperationException.With.Message.EqualTo("Agent 'AgentB' is not of the requested agent type 'LocalProcess'."));
+            _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
+        }
+
+        [TestCase(null, "InProcess", ExpectedResult = true)]
+        [TestCase(null, "LocalProcess", ExpectedResult = true)]
+        [TestCase(null, "RemoteProcess", ExpectedResult = false)]
+        [TestCase(null, "Sideways", ExpectedResult = false)]
+        [TestCase(null, "2", ExpectedResult = false)]
+        [TestCase(null, "Any", ExpectedResult = false)]
+        [TestCase("AgentB", "Any", ExpectedResult = false)]
+        [TestCase("AgentB", "InProcess", ExpectedResult = true)]
+        [TestCase("AgentB", "LocalProcess", ExpectedResult = false)]
+        public bool IsAgentAvailable_TypeRequested(string? requestedAgent, string requestedType)
+        {
+            if (requestedAgent is not null)
+                RequestAgent(requestedAgent);
+            RequestAgentType(requestedType);
+
+            return _agency.IsAgentAvailable(_package);
+        }
+
+        [TestCase(null, "LocalProcess")]
+        [TestCase("InProcess", "InProcess")]
+        public void GetAgent_SetsSelectedAgentType(string? requestedType, string expectedType)
+        {
+            if (requestedType is not null)
+                RequestAgentType(requestedType);
+
+            _agency.GetAgent(_package);
+
+            Assert.That(_package.Settings.GetValueOrDefault(SettingDefinitions.SelectedAgentType), Is.EqualTo(expectedType));
+        }
+
+        // LocalProcessAgentProvider publishes launchers by full type name but records the
+        // short name as SelectedAgentName, so the recorded name may not match a published one.
+        [Test]
+        public void GetAgent_SelectedNameNotPublished_SetsTypeFromProvider()
+        {
+            _providerA.GetAgent(_package).Returns(_ =>
+            {
+                _package.ApplySetting(SettingDefinitions.SelectedAgentName.WithValue("ShortName"), false);
+                return _agentA;
+            });
+
+            _agency.GetAgent(_package);
+
+            Assert.That(_package.Settings.GetValueOrDefault(SettingDefinitions.SelectedAgentType), Is.EqualTo("LocalProcess"));
+        }
+
         private void RequestAgent(string agentName)
         {
             _package.AddSetting(SettingDefinitions.RequestedAgentName.WithValue(agentName), false);
+        }
+
+        private void RequestAgentType(string agentType)
+        {
+            _package.AddSetting(SettingDefinitions.RequestedAgentType.WithValue(agentType), false);
         }
 
         private static ITestAgent CreateAgent()
@@ -131,12 +260,19 @@ namespace NUnit.Engine.Services
             return agent;
         }
 
-        private ITestAgentProvider CreateProvider(string agentName, ITestAgent agent)
+        private ITestAgentProvider CreateProvider(string agentName, TestAgentType agentType, ITestAgent agent)
         {
             var provider = Substitute.For<ITestAgentProvider, IService>();
-            provider.AvailableAgents.Returns(new[] { new TestAgentInfo(agentName, TestAgentType.LocalProcess, NET10) });
+            provider.AvailableAgents.Returns(new[] { new TestAgentInfo(agentName, agentType, NET10) });
             provider.IsAgentAvailable(_package).Returns(true);
-            provider.GetAgent(_package).Returns(agent);
+
+            // Like the real providers, record which agent was selected.
+            provider.GetAgent(_package).Returns(_ =>
+            {
+                _package.ApplySetting(SettingDefinitions.SelectedAgentName.WithValue(agentName), false);
+                return agent;
+            });
+
             return provider;
         }
     }

@@ -67,9 +67,18 @@ namespace NUnit.Engine.Services
 
         public bool IsAgentAvailable(TestPackage package)
         {
-            // Running in-process changes the process boundary, so it must be requested explicitly.
+            // Running in-process changes the process boundary, so it must be requested
+            // explicitly, by name or by type. Neither may ask for something else.
             string requestedAgent = package.Settings.GetValueOrDefault(SettingDefinitions.RequestedAgentName);
-            if (requestedAgent != AGENT_NAME)
+            string requestedType = package.Settings.GetValueOrDefault(SettingDefinitions.RequestedAgentType);
+            bool nameMatches = requestedAgent == AGENT_NAME;
+            bool typeMatches = requestedType == nameof(TestAgentType.InProcess);
+
+            if (!nameMatches && !typeMatches)
+                return false;
+            if (requestedAgent.Length > 0 && !nameMatches)
+                return false;
+            if (requestedType.Length > 0 && !typeMatches)
                 return false;
 
             if (package.Settings.GetSetting(SettingDefinitions.ImageTargetFrameworkName.Name) is not string name)
