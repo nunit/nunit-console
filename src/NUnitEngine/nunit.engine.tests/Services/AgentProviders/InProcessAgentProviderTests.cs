@@ -140,6 +140,9 @@ namespace NUnit.Engine.Services
         [TestCase(null, "LocalProcess", false)]
         [TestCase("InProcessAgent", "InProcess", true)]
         [TestCase("InProcessAgent", "LocalProcess", false)]
+        [TestCase(null, "Any", false)]
+        [TestCase("InProcessAgent", "Any", false)]
+        [TestCase(null, "1", false)]
         [TestCase("SomeOtherAgent", "InProcess", false)]
         public void IsAgentAvailable_RespectsRequestedAgentNameAndType(string? requestedAgent, string? requestedType, bool expected)
         {

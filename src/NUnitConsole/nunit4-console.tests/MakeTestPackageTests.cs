@@ -79,7 +79,7 @@ namespace NUnit.ConsoleRunner
             var options = ConsoleMocks.Options("test.dll", "--inprocess");
             var package = ConsoleRunner.MakeTestPackage(options);
 
-            Assert.That(package.Settings.HasSetting(SettingDefinitions.SelectedAgentName), Is.False);
+            Assert.That(package.Settings.HasSetting(SettingDefinitions.RequestedAgentName), Is.False);
         }
 
         [Test]

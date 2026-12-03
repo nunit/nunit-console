@@ -156,7 +156,8 @@ namespace NUnit.Engine.Services
             bool typeRequested = TryGetRequestedAgentType(package, out string? typeName, out TestAgentType requestedType);
             if (typeName is not null && !typeRequested)
             {
-                error = $"Unknown agent type '{typeName}'. Valid types are {string.Join(", ", typeof(TestAgentType).GetEnumNames())}.";
+                error = $"Unknown agent type '{typeName}'. Valid types are {nameof(TestAgentType.InProcess)}, {nameof(TestAgentType.LocalProcess)} and {nameof(TestAgentType.RemoteProcess)}. " +
+                    $"Leave {SettingDefinitions.RequestedAgentType.Name} empty to accept the default.";
                 return false;
             }
 
@@ -169,9 +170,9 @@ namespace NUnit.Engine.Services
                     return false;
                 }
 
-                if (typeRequested && !provider.AvailableAgents.Any(info => info.AgentType == requestedType))
+                if (typeRequested && !provider.AvailableAgents.Any(info => info.AgentName == requestedAgent && info.AgentType == requestedType))
                 {
-                    error = $"Agent '{typeName}' is not of the requested agent type '{requestedAgent}'.";
+                    error = $"Agent '{requestedAgent}' is not of the requested agent type '{typeName}'.";
                     return false;
                 }
 
@@ -203,7 +204,8 @@ namespace NUnit.Engine.Services
 
         /// <summary>
         /// Gets the requested agent type, if any. Returns false if no type is requested, or if the
-        /// requested name isn't a <see cref="TestAgentType"/>; the name is then non-null.
+        /// requested name isn't one of the <see cref="TestAgentType"/> names that can be requested;
+        /// the name is then non-null.
         /// </summary>
         private static bool TryGetRequestedAgentType(TestPackage package, out string? typeName, out TestAgentType agentType)
         {
@@ -215,8 +217,23 @@ namespace NUnit.Engine.Services
                 return false;
             }
 
-            // Enum.TryParse also accepts numbers, so require a defined name.
-            return Enum.TryParse(typeName, out agentType);
+            // Only the three agent types may be requested. Enum.TryParse would also accept numbers
+            // and comma-separated names, and Any is the enum's zero value, not a type of agent:
+            // an empty setting already means the default.
+            switch (typeName)
+            {
+                case nameof(TestAgentType.InProcess):
+                    agentType = TestAgentType.InProcess;
+                    return true;
+                case nameof(TestAgentType.LocalProcess):
+                    agentType = TestAgentType.LocalProcess;
+                    return true;
+                case nameof(TestAgentType.RemoteProcess):
+                    agentType = TestAgentType.RemoteProcess;
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         /// <summary>

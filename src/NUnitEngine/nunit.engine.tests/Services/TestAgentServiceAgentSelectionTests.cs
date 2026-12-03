@@ -141,13 +141,20 @@ namespace NUnit.Engine.Services
             _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
         }
 
-        [Test]
-        public void GetAgent_UnknownTypeRequested_Throws()
+        // Enum.TryParse also accepts numbers and comma-separated names, and Any is only the
+        // enum's zero value, not a type of agent. None of these may be requested.
+        [TestCase("Sideways")]
+        [TestCase("2")]
+        [TestCase("7")]
+        [TestCase("InProcess, LocalProcess")]
+        [TestCase("Any")]
+        public void GetAgent_UnknownTypeRequested_Throws(string requestedType)
         {
-            RequestAgentType("Sideways");
+            RequestAgentType(requestedType);
 
             Assert.That(() => _agency.GetAgent(_package),
-                Throws.InvalidOperationException.With.Message.Contains("Sideways"));
+                Throws.InvalidOperationException.With.Message.EqualTo(
+                    $"Unknown agent type '{requestedType}'. Valid types are InProcess, LocalProcess and RemoteProcess. Leave RequestedAgentType empty to accept the default."));
             _providerA.DidNotReceiveWithAnyArgs().GetAgent(default!);
             _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
         }
@@ -168,8 +175,25 @@ namespace NUnit.Engine.Services
             RequestAgentType("LocalProcess");
 
             Assert.That(() => _agency.GetAgent(_package),
-                Throws.InvalidOperationException.With.Message.Contains("AgentB").And.Message.Contains("LocalProcess"));
+                Throws.InvalidOperationException.With.Message.EqualTo("Agent 'AgentB' is not of the requested agent type 'LocalProcess'."));
             _providerA.DidNotReceiveWithAnyArgs().GetAgent(default!);
+            _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
+        }
+
+        // The type must belong to the named agent, not just to another agent of the same provider.
+        [Test]
+        public void GetAgent_NameRequestedWithTypeOfAnotherAgentFromSameProvider_Throws()
+        {
+            _providerB.AvailableAgents.Returns(new[]
+            {
+                new TestAgentInfo("AgentB", TestAgentType.InProcess, NET10),
+                new TestAgentInfo("AgentB2", TestAgentType.LocalProcess, NET10)
+            });
+            RequestAgent("AgentB");
+            RequestAgentType("LocalProcess");
+
+            Assert.That(() => _agency.GetAgent(_package),
+                Throws.InvalidOperationException.With.Message.EqualTo("Agent 'AgentB' is not of the requested agent type 'LocalProcess'."));
             _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
         }
 
@@ -177,6 +201,9 @@ namespace NUnit.Engine.Services
         [TestCase(null, "LocalProcess", ExpectedResult = true)]
         [TestCase(null, "RemoteProcess", ExpectedResult = false)]
         [TestCase(null, "Sideways", ExpectedResult = false)]
+        [TestCase(null, "2", ExpectedResult = false)]
+        [TestCase(null, "Any", ExpectedResult = false)]
+        [TestCase("AgentB", "Any", ExpectedResult = false)]
         [TestCase("AgentB", "InProcess", ExpectedResult = true)]
         [TestCase("AgentB", "LocalProcess", ExpectedResult = false)]
         public bool IsAgentAvailable_TypeRequested(string? requestedAgent, string requestedType)
