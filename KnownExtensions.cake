@@ -63,3 +63,10 @@ Task("InstallNUnitProjectLoader")
     {
         KnownExtensions.NUnitProjectLoader.NuGetPackage.Install(BuildSettings.ProjectDirectory + "bin");
     });
+
+Task("InstallTeamCityEventListener")
+    .Description("Installs the TeamCity Event Listener extension in the BIN directory for testing.")
+    .Does(() =>
+    {
+        KnownExtensions.TeamCityEventListener.NuGetPackage.Install(BuildSettings.ProjectDirectory + "bin");
+    });
