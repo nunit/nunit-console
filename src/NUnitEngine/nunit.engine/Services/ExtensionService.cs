@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using NUnit.Extensibility;
 using NUnit.FileSystemAccess;
@@ -84,16 +85,17 @@ namespace NUnit.Engine.Services
         #region IExtensionService Implementation
 
         /// <summary>
-        /// Gets an enumeration of all extension points in the engine.
+        /// Gets information about all extension points in the engine, each with
+        /// its extensions, as a snapshot.
         /// </summary>
-        /// <returns>An enumeration of IExtensionPoints. </returns>
-        IEnumerable<IExtensionPoint> IExtensionService.ExtensionPoints => this.ExtensionPoints;
+        IEnumerable<ExtensionPointInfo> IExtensionService.ExtensionPoints =>
+            this.ExtensionPoints.Select(ExtensionInfoConverter.ToInfo).ToArray();
 
         /// <summary>
-        /// Gets an enumeration of all installed Extensions.
+        /// Gets information about all installed extensions, as a snapshot.
         /// </summary>
-        /// <returns>An enumeration of IExtensionNodes</returns>
-        IEnumerable<IExtensionNode> IExtensionService.Extensions => this.Extensions;
+        IEnumerable<ExtensionInfo> IExtensionService.Extensions =>
+            this.Extensions.Select(ExtensionInfoConverter.ToInfo).ToArray();
 
         /// <summary>
         /// Find candidate extension assemblies starting from a given base directory,
@@ -111,19 +113,6 @@ namespace NUnit.Engine.Services
 
             _extensionDirectories.Add(initialDirectory);
         }
-
-        /// <summary>
-        /// Get an ExtensionPoint based on its unique identifying path.
-        /// </summary>
-        IExtensionPoint? IExtensionService.GetExtensionPoint(string path)
-        {
-            return _extensionManager.GetExtensionPoint(path);
-        }
-
-        /// <summary>
-        /// Get an enumeration of ExtensionNodes based on their identifying path.
-        /// </summary>
-        IEnumerable<IExtensionNode> IExtensionService.GetExtensionNodes(string path) => this.GetExtensionNodes(path);
 
         /// <summary>
         /// Enable or disable an extension
@@ -150,12 +139,6 @@ namespace NUnit.Engine.Services
         /// </summary>
         /// <returns>An enumeration of T</returns>
         public IEnumerable<T> GetExtensions<T>() => _extensionManager.GetExtensions<T>();
-
-        /// <summary>
-        /// Get all extension nodes of a given Type.
-        /// </summary>
-        /// An enumeration of IExtensionNodes for Type T.
-        IEnumerable<IExtensionNode> IExtensionService.GetExtensionNodes<T>() => this.GetExtensionNodes<T>();
 
         #endregion
 

@@ -68,7 +68,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="NUnit.Extensibility" />
     <PackageReference Include="NUnit.Extension.Net462PluggableAgent" />
     <PackageReference Include="NUnit.Extension.Net80PluggableAgent" />
     <PackageReference Include="NUnit.Extension.Net90PluggableAgent" />

@@ -55,6 +55,51 @@ namespace NUnit.Engine.Services
             Assert.That(() => _service.SetExtensionDirectories(new[] { _tempDir }), Throws.InvalidOperationException);
         }
 
+        [Test]
+        public void RunnersSeeEveryExtensionPointWithItsExtensions()
+        {
+            _service.StartService();
+
+            var expected = _service.ExtensionPoints.ToDictionary(
+                ep => ep.Path,
+                ep => ep.Extensions.Select(n => n.TypeName).ToArray());
+
+            var actual = ((IExtensionService)_service).ExtensionPoints.ToDictionary(
+                ep => ep.Path,
+                ep => ep.Extensions.Select(n => n.TypeName).ToArray());
+
+            Assert.That(expected, Is.Not.Empty);
+            Assert.That(actual, Is.EquivalentTo(expected));
+        }
+
+        [Test]
+        public void RunnersSeeEveryExtension()
+        {
+            _service.StartService();
+
+            var expected = _service.Extensions.Select(n => (n.TypeName, n.Path, n.Status.ToString())).ToArray();
+
+            var actual = ((IExtensionService)_service).Extensions.Select(n => (n.TypeName, n.Path, n.Status.ToString())).ToArray();
+
+            Assert.That(expected, Is.Not.Empty, "No extensions were installed at start");
+            Assert.That(actual, Is.EquivalentTo(expected));
+        }
+
+        [Test]
+        public void RunnersSeeExtensionsEnabledAndDisabled()
+        {
+            _service.StartService();
+            string typeName = _service.Extensions.First().TypeName;
+
+            _service.EnableExtension(typeName, false);
+            bool disabled = ((IExtensionService)_service).Extensions.Single(n => n.TypeName == typeName).Enabled;
+            _service.EnableExtension(typeName, true);
+            bool enabled = ((IExtensionService)_service).Extensions.Single(n => n.TypeName == typeName).Enabled;
+
+            Assert.That(disabled, Is.False);
+            Assert.That(enabled, Is.True);
+        }
+
 #pragma warning disable CS0618 // Exercising the obsolete members is the point of these tests.
         [Test]
         public void ObsoleteFindExtensionAssembliesBeforeStartAddsDirectory()
