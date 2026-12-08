@@ -70,6 +70,10 @@ jobs:
       # Fails fast if GitReleaseManager can't start, before anything is built.
       - name: 🧪 Check Release Tool Startup
         run: dotnet tool run dotnet-gitreleasemanager -- showconfig --no-logo
+        env:
+          # Lets GitReleaseManager, built for .NET 8 and 9, run on a newer runtime,
+          # as the recipe does when it runs the tool.
+          DOTNET_ROLL_FORWARD: Major
 
       # Release itself runs only the recipe's standard tests, so TestAll is
       # added to run all of the console's test suites (see BUILDING.md), as
