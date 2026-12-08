@@ -1,9 +1,15 @@
-﻿name: NUnitConsoleAndEngine.CI
+﻿name: nunit-console.CI
+
+# Made from templates/github-actions/CI_Template.yml in NUnit.Cake.Recipe.
+
+# CI builds, tests and packages every push to main and every pull request,
+# and publishes builds of main to MyGet. Work on other branches is built
+# through its pull request.
 
 on:
   workflow_dispatch:
   push:
-    branches:  
+    branches:
       - main
     paths-ignore:
       - '**/*.txt'
@@ -12,7 +18,10 @@ on:
     paths-ignore:
       - '**/*.txt'
       - '**/*.md'
-  release:
+
+# The workflow only reads the repository. Publishing uses the keys below.
+permissions:
+  contents: read
 
 env:
   DOTNET_NOLOGO: true # Disable the .NET logo
@@ -23,13 +32,13 @@ jobs:
     name: Continuous Integration
     runs-on: windows-latest
 
+    # CI publishes only to MyGet. The nuget.org and Chocolatey keys and the
+    # GitHub token are needed only by Release.yml, so CI doesn't receive them.
     env:
-        MYGET_API_KEY: ${{ secrets.PUBLISH_MYGET_ORG }}
-        NUGET_API_KEY: ${{ secrets.PUBLISH_NUGET_ORG }}
-        CHOCO_API_KEY: ${{ secrets.PUBLISH_CHOCOLATEY_ORG }}
-        GITHUB_ACCESS_TOKEN: ${{ secrets.GH_ACCESS_CP }}
+      MYGET_API_KEY: ${{ secrets.PUBLISH_MYGET_ORG }}
 
     steps:
+      # A full history lets the recipe work out the version from tags.
       - name: ⤵️ Checkout Source
         uses: actions/checkout@v7
         with:
@@ -45,18 +54,18 @@ jobs:
             9.0.x
             10.0.x
 
-      - name: 🔧 Install dotnet tools
+      - name: 🛠️ Install dotnet tools
         run: dotnet tool restore
 
-      - name: 🔨 Build, Test, Package and Publish (Cake script decides)
-        run: dotnet cake --target=TestAll --target=ContinuousIntegration --configuration=Release #--verbosity=diagnostic
+      # TestAll runs all of the console's test suites. See BUILDING.md.
+      - name: 🔨 Build, Test, Package and Publish to MyGet
+        run: dotnet cake --target=TestAll --target=ContinuousIntegration --configuration=Release
 
-      # Upload packages
-      - name: 💾 Upload build artifacts
+      - name: 💾 Upload Packages
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: NUnitConsole Packages
+          name: Packages
           path: |
             packages/*.nupkg
             packages/results/

@@ -1,0 +1,82 @@
+name: Release
+run-name: Release ${{ github.ref_name }}
+
+# Made from templates/github-actions/Release_Template.yml in NUnit.Cake.Recipe.
+
+# Pushing a tag releases that version. Push the new tag alone, with
+# `git push origin <tag>`: `git push --tags` starts a release for every local
+# tag that isn't on GitHub yet.
+#
+# The recipe's CheckRelease task stops the run before anything is pushed unless
+# the tagged commit is on main, the tag is a public release version (stable, or
+# a non-fractional beta or rc), the keys are present and a milestone named for
+# the version holds only closed issues.
+
+on:
+  push:
+    tags:
+      - '*'
+
+# One release at a time in this repository. A tag pushed while a release is
+# running waits its turn (queue: max keeps every waiting run, rather than only
+# the latest), and a running release is never cancelled.
+concurrency:
+  group: release
+  queue: max
+  cancel-in-progress: false
+
+# The workflow only reads the repository. Publishing, including the GitHub
+# release, uses the keys and token below.
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true # Disable the .NET logo
+  DOTNET_CLI_TELEMETRY_OPTOUT: true # Disable sending .NET CLI telemetry
+
+jobs:
+  Release:
+    name: Release
+    runs-on: windows-latest
+
+    # No Chocolatey key: the console builds no Chocolatey package until
+    # nunit/nunit-console#1958 restores it. Add CHOCO_API_KEY back then.
+    env:
+      MYGET_API_KEY: ${{ secrets.PUBLISH_MYGET_ORG }}
+      NUGET_API_KEY: ${{ secrets.PUBLISH_NUGET_ORG }}
+      GITHUB_ACCESS_TOKEN: ${{ secrets.GH_ACCESS_CP }}
+
+    steps:
+      # A full history includes origin/main, which CheckRelease needs to find
+      # the tagged commit, and the tags the recipe uses for the version.
+      - name: ⤵️ Checkout Source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 🛠️ Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            6.0.x
+            7.0.x
+            8.0.x
+            9.0.x
+            10.0.x
+
+      - name: 🛠️ Install dotnet tools
+        run: dotnet tool restore
+
+      # Fails fast if GitReleaseManager can't start, before anything is built.
+      - name: 🧪 Check Release Tool Startup
+        run: dotnet tool run dotnet-gitreleasemanager -- showconfig --no-logo
+
+      - name: 🚀 Release
+        run: dotnet cake --target=Release --configuration=Release
+
+      - name: 💾 Upload Packages
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Packages
+          path: packages/*.nupkg
