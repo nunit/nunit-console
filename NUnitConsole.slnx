@@ -26,6 +26,7 @@
     <File Path="build.sh" />
     <File Path="BUILDING.md" />
     <File Path="CHANGES.txt" />
+    <File Path="CI_Template.yml" />
     <File Path="CONTRIBUTING.md" />
     <File Path="Directory.Packages.props" />
     <File Path="GitReleaseManager.yaml" />
@@ -41,6 +42,7 @@
     <File Path="nunit_256.png" />
     <File Path="package-tests.cake" />
     <File Path="README.md" />
+    <File Path="Release_Template.yml" />
     <File Path="src/Directory.Build.props" />
     <File Path="src/Nullable.props" />
     <File Path="src/StyleCop.Analyzers.globalconfig" />
@@ -53,7 +55,7 @@
     <File Path=".github/dependabot.yml" />
   </Folder>
   <Folder Name="/Solution Items/.github/workflows/">
-    <File Path=".github/workflows/NUnitConsoleAndEngine.CI.yml" />
+    <File Path=".github/workflows/CI.yml" />
     <File Path=".github/workflows/PublishDraftRelease.yml" />
   </Folder>
   <Folder Name="/Solution Items/choco/">

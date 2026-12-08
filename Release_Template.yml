@@ -1,0 +1,84 @@
+## This is a template for a GitHub Actions workflow to perform
+## releases of the console runner, engine and related packages.
+## It is intended for use by both humans and AI systems.
+## 
+## USAGE
+## Inline tokens of the form <NAME> should be replaced with values
+## appropriate to the repository. Comments starting with ## are 
+## instructions for tailoring and should be removed from the final
+## workflow file.
+
+name: <RepoName>.Release
+run-name: Release ${{ github.ref_name }}
+
+# Pushing a tag releases that version. Push the new tag alone, with
+# `git push origin <tag>` as `git push --tags` starts a release for
+# every local tag that isn't on GitHub yet.
+#
+# The recipe's CheckRelease task stops the run before anything is pushed unless
+# the tagged commit is on main, the tag is a public release version (stable, or a
+# non-fractional beta or rc), the keys are present and a milestone named for the
+# version holds only closed issues.
+
+on:
+  push:
+    tags:
+      - '*'
+
+# Releases are run one at a time sequentially, without canceling runs in progress.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true # Disable the .NET logo
+  DOTNET_CLI_TELEMETRY_OPTOUT: true # Disable sending .NET CLI telemetry
+
+jobs:
+  Release:
+    name: Release
+    runs-on: windows-latest
+
+    env:
+      MYGET_API_KEY: ${{ secrets.PUBLISH_MYGET_ORG }}
+      NUGET_API_KEY: ${{ secrets.PUBLISH_NUGET_ORG }}
+      CHOCO_API_KEY: ${{ secrets.PUBLISH_CHOCOLATEY_ORG }}
+      GITHUB_ACCESS_TOKEN: ${{ secrets.GH_ACCESS_CP }}
+
+## Standard steps - revise as needed. Review action versions periodically
+## for possible update.
+steps:
+    - name: ⤵️ Checkout Source
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0 # Ensures that the full history is available.
+
+    - name: 🛠️ Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+            ## Replace versions with what is appropriate for each repository.
+            ## The following versions are typical and include both the versions
+            ## for which agents are provided and others for which we run tests.
+            ## List every version needed rather than relying on defaults.
+            6.0.x
+            7.0.x
+            8.0.x
+            9.0.x
+            10.0.x
+
+    - name: 🛠️ Install dotnet tools
+      run: dotnet tool restore
+
+    - name: 🧪 Check Release Tool Startup
+      run: dotnet tool run dotnet-gitreleasemanager -- showconfig --no-logo
+
+    - name: 🚀 Release
+      run: dotnet cake --target=Release --configuration=Release
+
+    - name: 💾 Upload Packages
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: Packages
+        path: packages
