@@ -50,9 +50,9 @@ PackageDefinition NUnitEnginePackage = new NuGetPackage(
         HasFiles("LICENSE.txt"),
         HasDirectory("lib/net462").WithFile("nunit.engine.dll"),
         HasDirectory("lib/net10.0").WithFile("nunit.engine.dll"),
-        HasDependency("NUnit.Engine.Api").LatestDevBuild,
+        HasDependency("NUnit.Engine.Api"),
         HasDependency("NUnit.Common"),
-        HasDependency("NUnit.Extensibility").LatestDevBuild
+        HasDependency("NUnit.Extensibility")
     },
     symbols: new PackageCheck[]
     {
