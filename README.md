@@ -20,6 +20,7 @@ The NUnit Console Runner and Engine are used for executing NUnit tests with a wi
 | ![Static Badge](https://img.shields.io/badge/.NET%208.0%20Agent--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extension.Net80PluggableAgent.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extension.Net80PluggableAgent?label=myget)
 | ![Static Badge](https://img.shields.io/badge/.NET%209.0%20Agent--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extension.Net90PluggableAgent.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extension.Net90PluggableAgent?label=myget)
 | ![Static Badge](https://img.shields.io/badge/.NET%2010.0%20Agent--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extension.Net10PluggableAgent.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extension.Net10PluggableAgent?label=myget)
+| ![Static Badge](https://img.shields.io/badge/.NET%2011.0%20Agent--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extension.Net11PluggableAgent.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extension.Net11PluggableAgent?label=myget)
 
 ## Table of Contents
 
