@@ -70,9 +70,21 @@ jobs:
       # Fails fast if GitReleaseManager can't start, before anything is built.
       - name: 🧪 Check Release Tool Startup
         run: dotnet tool run dotnet-gitreleasemanager -- showconfig --no-logo
+        env:
+          # Lets GitReleaseManager, built for .NET 8 and 9, run on a newer runtime,
+          # as the recipe does when it runs the tool.
+          DOTNET_ROLL_FORWARD: Major
 
+      # Release itself runs only the recipe's standard tests, so TestAll is
+      # added to run all of the console's test suites (see BUILDING.md), as
+      # CI does. CheckRelease is named first so that a tag that can't be
+      # released fails at once, before the long test run. Each task runs once.
+      # A failing required test stops the run before anything is published.
+      # Failing PendingAcceptance tests are expected and only reported as
+      # warnings, but a failure to run that suite or produce its report also
+      # stops the run.
       - name: 🚀 Release
-        run: dotnet cake --target=Release --configuration=Release
+        run: dotnet cake --target=CheckRelease --target=TestAll --target=Release --configuration=Release
 
       - name: 💾 Upload Packages
         if: always()
