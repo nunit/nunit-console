@@ -50,9 +50,9 @@ PackageDefinition NUnitEnginePackage = new NuGetPackage(
         HasFiles("LICENSE.txt"),
         HasDirectory("lib/net462").WithFile("nunit.engine.dll"),
         HasDirectory("lib/net10.0").WithFile("nunit.engine.dll"),
-        HasDependency("NUnit.Engine.Api").LatestDevBuild,
+        HasDependency("NUnit.Engine.Api"),
         HasDependency("NUnit.Common"),
-        HasDependency("NUnit.Extensibility").LatestDevBuild
+        HasDependency("NUnit.Extensibility")
     },
     symbols: new PackageCheck[]
     {
@@ -73,10 +73,10 @@ PackageDefinition NUnitConsoleRunnerNuGetPackage = new NuGetPackage(
         HasFiles("LICENSE.txt", "NOTICES.txt", "nunit_256.png"),
         HasDirectory("tools").WithFiles("nunit-console.exe", "nunit-console.exe.config", "nunit.engine.api.dll", "nunit.extensibility.dll", "nunit.extensibility.api.dll", "nunit.common.dll", "nunit.engine.dll", "testcentric.metadata.dll"),
         HasDependencies(KnownExtensions.BundledNuGetAgents)
-        //HasDependency(KnownExtensions.Net462PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net80PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net90PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage).LatestDevBuild
+        //HasDependency(KnownExtensions.Net462PluggableAgent.NuGetPackage),
+        //HasDependency(KnownExtensions.Net80PluggableAgent.NuGetPackage),
+        //HasDependency(KnownExtensions.Net90PluggableAgent.NuGetPackage),
+        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage)
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory
         + $"NUnit.ConsoleRunner.{BuildSettings.PackageVersion}/tools/nunit-console.exe"),
@@ -95,10 +95,10 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new DotNetToolPackage(
             "NUnit.Extensibility.Api.dll", "NUnit.Extensibility.dll", "TestCentric.Metadata.dll"),
         // TODO: Fix recipe so dependency check works for DotNetToolPackage. Issue #141
         //HasDependencies(KnownExtensions.BundledNuGetAgents)
-        //HasDependency(KnownExtensions.Net462PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net80PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net90PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage).LatestDevBuild
+        //HasDependency(KnownExtensions.Net462PluggableAgent.NuGetPackage),
+        //HasDependency(KnownExtensions.Net80PluggableAgent.NuGetPackage),
+        //HasDependency(KnownExtensions.Net90PluggableAgent.NuGetPackage),
+        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage)
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory + "nunit.exe"),
     tests: NetCoreRunnerTests);
