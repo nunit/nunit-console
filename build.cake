@@ -73,10 +73,6 @@ PackageDefinition NUnitConsoleRunnerNuGetPackage = new NuGetPackage(
         HasFiles("LICENSE.txt", "NOTICES.txt", "nunit_256.png"),
         HasDirectory("tools").WithFiles("nunit-console.exe", "nunit-console.exe.config", "nunit.engine.api.dll", "nunit.extensibility.dll", "nunit.extensibility.api.dll", "nunit.common.dll", "nunit.engine.dll", "testcentric.metadata.dll"),
         HasDependencies(KnownExtensions.BundledNuGetAgents)
-        //HasDependency(KnownExtensions.Net462PluggableAgent.NuGetPackage),
-        //HasDependency(KnownExtensions.Net80PluggableAgent.NuGetPackage),
-        //HasDependency(KnownExtensions.Net90PluggableAgent.NuGetPackage),
-        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage)
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory
         + $"NUnit.ConsoleRunner.{BuildSettings.PackageVersion}/tools/nunit-console.exe"),

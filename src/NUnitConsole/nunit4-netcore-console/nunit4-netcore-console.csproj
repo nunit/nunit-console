@@ -77,6 +77,7 @@
     <PackageReference Include="NUnit.Extension.Net80PluggableAgent" GeneratePathProperty="true" />
     <PackageReference Include="NUnit.Extension.Net90PluggableAgent" GeneratePathProperty="true" />
     <PackageReference Include="NUnit.Extension.Net10PluggableAgent" GeneratePathProperty="true" />
+    <PackageReference Include="NUnit.Extension.Net11PluggableAgent" GeneratePathProperty="true" />
   </ItemGroup>
 
   <ItemGroup>
@@ -84,6 +85,7 @@
     <BundledAgent Include="NUnit.Extension.Net80PluggableAgent" PackagePath="$(PkgNUnit_Extension_Net80PluggableAgent)" />
     <BundledAgent Include="NUnit.Extension.Net90PluggableAgent" PackagePath="$(PkgNUnit_Extension_Net90PluggableAgent)" />
     <BundledAgent Include="NUnit.Extension.Net10PluggableAgent" PackagePath="$(PkgNUnit_Extension_Net10PluggableAgent)" />
+    <BundledAgent Include="NUnit.Extension.Net11PluggableAgent" PackagePath="$(PkgNUnit_Extension_Net11PluggableAgent)" />
   </ItemGroup>
 
   <!-- Runs after the SDK resolves conflicts between package files, which goes by file name and

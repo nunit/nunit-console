@@ -18,6 +18,13 @@ BothRunnerTests.Add(new PackageTest(1, "Net462Test")
     ExpectedResult = new MockAssemblyExpectedResult(".NETFramework,Version=v4.6.2")
 });
 
+BothRunnerTests.Add(new PackageTest(1, "Net11Test")
+{
+    Description = "Run mock-assembly.dll under .NET 11.0",
+    Arguments = "testdata/net11.0/mock-assembly.dll",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v11.0")
+});
+
 BothRunnerTests.Add(new PackageTest(1, "Net10Test")
 {
     Description = "Run mock-assembly.dll under .NET 10.0",
@@ -488,11 +495,14 @@ BothRunnerTests.Add(new PackageTest(1, "Net10WPFTest")
 // TESTS OF EXTENSION LISTING
 //////////////////////////////////////////////////////////////////////
 
+// Each runner lists the five bundled agent launchers, plus the one in-process agent for its own
+// runtime: Net462InProcessTestAgent for the standard runner, Net10InProcessTestAgent for the
+// .NET runner.
 BothRunnerTests.Add(new PackageTest(1, "NoExtensionsInstalled")
 {
     Description = "List Extensions shows only our agent launchers",
     Arguments = "--list-extensions",
-    ExpectedOutput = new[] { Contains("Extension: NUnit.Engine.Agents.", exactly: 5) }
+    ExpectedOutput = new[] { Contains("Extension: NUnit.Engine.Agents.", exactly: 6) }
 });
 
 StandardRunnerTests.Add(new PackageTest(1, "ExtensionsInstalledFromAddedDirectory")
@@ -500,7 +510,7 @@ StandardRunnerTests.Add(new PackageTest(1, "ExtensionsInstalledFromAddedDirector
     Description = "List Extensions shows extension from added directory",
     Arguments = "--extensionDirectory fakes/net462 --list-extensions",
     ExpectedOutput = new[] {
-        Contains("Extension: NUnit.Engine.Agents.", exactly: 5),
+        Contains("Extension: NUnit.Engine.Agents.", exactly: 6),
         Contains("Extension: NUnit.Engine.Fakes.", exactly: 8)
     }
 });
@@ -510,7 +520,7 @@ NetCoreRunnerTests.Add(new PackageTest(1, "ExtensionsInstalledFromAddedDirectory
     Description = "List Extensions shows extension from added directory",
     Arguments = "--extensionDirectory fakes/netstandard2.0 --list-extensions",
     ExpectedOutput = new[] {
-        Contains("Extension: NUnit.Engine.Agents.", exactly: 5),
+        Contains("Extension: NUnit.Engine.Agents.", exactly: 6),
         Contains("Extension: NUnit.Engine.Fakes.", exactly: 8)
     }
 });
