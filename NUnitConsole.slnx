@@ -1,8 +1,5 @@
 <Solution>
   <Folder Name="/NUnitCommon/">
-    <File Path="src/NUnitCommon/Directory.Build.props" />
-    <Project Path="src/NUnitCommon/nunit.common.tests/nunit.common.tests.csproj" />
-    <Project Path="src/NUnitCommon/nunit.common/nunit.common.csproj" />
   </Folder>
   <Folder Name="/NUnitConsole/">
     <File Path="src/NUnitConsole/Directory.Build.props" />
@@ -56,8 +53,8 @@
     <File Path=".github/dependabot.yml" />
   </Folder>
   <Folder Name="/Solution Items/.github/workflows/">
-    <File Path=".github/workflows/NUnitConsoleAndEngine.CI.yml" />
-    <File Path=".github/workflows/PublishDraftRelease.yml" />
+    <File Path=".github/workflows/CI.yml" />
+    <File Path=".github/workflows/Release.yml" />
   </Folder>
   <Folder Name="/Solution Items/choco/">
     <File Path="choco/nunit-agent-x86.exe.ignore" />

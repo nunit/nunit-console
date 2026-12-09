@@ -659,17 +659,19 @@ BothRunnerTests.Add(new PackageTest(1, "V2ResultWriterTest_Net10")
 // TeamCity Event Listener Tests
 BothRunnerTests.Add(new PackageTest(1, "TeamCityListenerTest_Net462")
 {
-    Description = "Run mock-assembly with --teamcity enabled",
+    Description = "Run mock-assembly with TeamCity enabled",
     Arguments = "testdata/net462/mock-assembly.dll --enable NUnit.Engine.Listeners.TeamCityEventListener",
     ExpectedResult = new MockAssemblyExpectedResult(".NETFramework,Version=v4.6.2"),
+    ExpectedOutput = new[] { Contains("##teamcity[", atleast: 1) },
     ExtensionsNeeded = new[] { KnownExtensions.TeamCityEventListener }
 });
 
 BothRunnerTests.Add(new PackageTest(1, "TeamCityListenerTest_Net10")
 {
-    Description = "Run mock-assembly with --teamcity enabled",
+    Description = "Run mock-assembly with TeamCity enabled",
     Arguments = "testdata/net10.0/mock-assembly.dll --enable NUnit.Engine.Listeners.TeamCityEventListener",
     ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v10.0"),
+    ExpectedOutput = new[] { Contains("##teamcity[", atleast: 1) },
     ExtensionsNeeded = new[] { KnownExtensions.TeamCityEventListener }
 });
 

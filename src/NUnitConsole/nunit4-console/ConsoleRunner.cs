@@ -5,7 +5,6 @@ using NUnit.ConsoleRunner.Options;
 using NUnit.ConsoleRunner.Utilities;
 using NUnit.Engine;
 using NUnit.Engine.Extensibility;
-using NUnit.Extensibility;
 using NUnit.TextDisplay;
 using TestCentric.Metadata;
 using System;
@@ -37,9 +36,6 @@ namespace NUnit.ConsoleRunner
 
         private const string EVENT_LISTENER_EXTENSION_PATH = "/NUnit/Engine/TypeExtensions/ITestEventListener";
         private const string TEAMCITY_EVENT_LISTENER = "NUnit.Engine.Listeners.TeamCityEventListener";
-
-        // Must match the agent name used by the engine's InProcessAgentProvider.
-        private const string IN_PROCESS_AGENT_NAME = "InProcessAgent";
 
         private const string INDENT4 = "    ";
         private const string INDENT6 = "      ";
@@ -391,8 +387,8 @@ namespace NUnit.ConsoleRunner
                         DisplayExtension(node);
                 }
 
-            var unknownExtensions = _extensionService.Extensions.Where(n => n.Status == ExtensionStatus.Unknown);
-            if (unknownExtensions.Any())
+            var unknownExtensions = _extensionService.Extensions.Where(n => n.Status == ExtensionInfoStatus.Unknown).ToList();
+            if (unknownExtensions.Count > 0)
             {
                 _outWriter.WriteLine();
                 _outWriter.WriteLine(ColorStyle.Label, "Unknown Extensions");
@@ -404,28 +400,28 @@ namespace NUnit.ConsoleRunner
             _outWriter.WriteLine();
         }
 
-        private void DisplayExtension(IExtensionNode node)
+        private void DisplayExtension(ExtensionInfo extension)
         {
-            var extensionInfo = $"{node.TypeName} {node.AssemblyVersion}";
+            var extensionInfo = $"{extension.TypeName} {extension.AssemblyVersion}";
             _outWriter.WriteLabelLine(INDENT6 + "Extension: ", extensionInfo);
 
             _outWriter.Write(INDENT8 + "Status: ");
-            _outWriter.WriteLine(ColorStyle.Value, $"{node.Status}, {(node.Enabled ? "Enabled" : "Disabled")}");
+            _outWriter.WriteLine(ColorStyle.Value, $"{extension.Status}, {(extension.Enabled ? "Enabled" : "Disabled")}");
 
             _outWriter.Write(INDENT8 + "Runtime: ");
-            _outWriter.WriteLine(ColorStyle.Value, node.AssemblyTargetFramework.ToString());
+            _outWriter.WriteLine(ColorStyle.Value, extension.AssemblyTargetFramework?.ToString() ?? "Unknown");
 
             _outWriter.Write(INDENT8 + "Path: ");
-            _outWriter.WriteLine(ColorStyle.Value, node.AssemblyPath);
+            _outWriter.WriteLine(ColorStyle.Value, extension.AssemblyPath);
 
-            if (node.PropertyNames.Any())
+            if (extension.Properties.Count > 0)
             {
                 _outWriter.WriteLine(INDENT8 + "Properties -");
 
-                foreach (var prop in node.PropertyNames)
+                foreach (var prop in extension.Properties)
                 {
-                    _outWriter.Write(INDENT10 + prop + ":");
-                    foreach (var val in node.GetValues(prop))
+                    _outWriter.Write(INDENT10 + prop.Key + ":");
+                    foreach (var val in prop.Value)
                         _outWriter.Write(ColorStyle.Value, " " + val);
                     _outWriter.WriteLine();
                 }
@@ -506,10 +502,8 @@ namespace NUnit.ConsoleRunner
             if (options.RunAsX86)
                 package.AddSetting(SettingDefinitions.RunAsX86.WithValue(true), true);
 
-            // The console does not expose selection of agents by name. --inprocess is the one
-            // exception, requesting the engine's in-process agent by its fixed name.
             if (options.RunInProcess)
-                package.AddSetting(SettingDefinitions.RequestedAgentName.WithValue(IN_PROCESS_AGENT_NAME), true);
+                package.AddSetting(SettingDefinitions.RequestedAgentType.WithValue(nameof(TestAgentType.InProcess)), true);
 
             // Console runner always sets DisposeRunners
             //if (options.DisposeRunners)

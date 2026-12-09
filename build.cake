@@ -1,5 +1,5 @@
 // Load the recipe
-#load nuget:?package=NUnit.Cake.Recipe&version=2.0.0-beta.5.11
+#load nuget:?package=NUnit.Cake.Recipe&version=2.0.0-beta.6
 //Comment out above line and uncomment below for local tests of recipe changes
 //#load ../NUnit.Cake.Recipe/recipe/*.cake
 
@@ -42,22 +42,6 @@ var RUNNER_DESCRIPTION =
       "This package includes the console runner and test engine for version 3 and higher of the NUnit unit-testing framework." +
       "\r\n\nAny extensions, if needed, may be installed as separate packages.";
 
-PackageDefinition NUnitCommonPackage = new NuGetPackage(
-    id: "NUnit.Common",
-    source: BuildSettings.SourceDirectory + "NUnitCommon/nunit.common/nunit.common.csproj",
-    checks: new PackageCheck[]
-    {
-        HasFile("LICENSE.txt"),
-        HasDirectory("lib/net462").WithFile("nunit.common.dll"),
-        HasDirectory("lib/netstandard2.0").WithFile("nunit.common.dll"),
-        HasDependency("NUnit.Engine.Api").LatestDevBuild
-    },
-    symbols: new PackageCheck[]
-    {
-        HasDirectory("lib/net462").WithFile("nunit.common.pdb"),
-        HasDirectory("lib/netstandard2.0").WithFile("nunit.common.pdb"),
-    });
-
 PackageDefinition NUnitEnginePackage = new NuGetPackage(
     id: "NUnit.Engine",
     source: BuildSettings.SourceDirectory + "NUnitEngine/nunit.engine/nunit.engine.csproj",
@@ -66,9 +50,9 @@ PackageDefinition NUnitEnginePackage = new NuGetPackage(
         HasFiles("LICENSE.txt"),
         HasDirectory("lib/net462").WithFile("nunit.engine.dll"),
         HasDirectory("lib/net10.0").WithFile("nunit.engine.dll"),
-        HasDependency("NUnit.Engine.Api").LatestDevBuild,
-        HasDependency("NUnit.Common"), // No version check as we build this here
-        HasDependency("NUnit.Extensibility").LatestDevBuild
+        HasDependency("NUnit.Engine.Api"),
+        HasDependency("NUnit.Common"),
+        HasDependency("NUnit.Extensibility")
     },
     symbols: new PackageCheck[]
     {
@@ -89,11 +73,6 @@ PackageDefinition NUnitConsoleRunnerNuGetPackage = new NuGetPackage(
         HasFiles("LICENSE.txt", "NOTICES.txt", "nunit_256.png"),
         HasDirectory("tools").WithFiles("nunit-console.exe", "nunit-console.exe.config", "nunit.engine.api.dll", "nunit.extensibility.dll", "nunit.extensibility.api.dll", "nunit.common.dll", "nunit.engine.dll", "testcentric.metadata.dll"),
         HasDependencies(KnownExtensions.BundledNuGetAgents)
-        //HasDependency(KnownExtensions.Net462PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net80PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net90PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net11PluggableAgent.NuGetPackage).LatestDevBuild
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory
         + $"NUnit.ConsoleRunner.{BuildSettings.PackageVersion}/tools/nunit-console.exe"),
@@ -112,11 +91,6 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new DotNetToolPackage(
             "NUnit.Extensibility.Api.dll", "NUnit.Extensibility.dll", "TestCentric.Metadata.dll"),
         // TODO: Fix recipe so dependency check works for DotNetToolPackage. Issue #141
         //HasDependencies(KnownExtensions.BundledNuGetAgents)
-        //HasDependency(KnownExtensions.Net462PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net80PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net90PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net10PluggableAgent.NuGetPackage).LatestDevBuild,
-        //HasDependency(KnownExtensions.Net11PluggableAgent.NuGetPackage).LatestDevBuild
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory + "nunit.exe"),
     tests: NetCoreRunnerTests);
@@ -124,7 +98,6 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new DotNetToolPackage(
 // Add all packages to BuildSettings in order they should be build.
 // Dependencies must precede all the packages that depend on them.
 BuildSettings.Packages.AddRange(new PackageDefinition[] {
-    NUnitCommonPackage,
     NUnitEnginePackage,
     NUnitConsoleRunnerNuGetPackage,
     NUnitConsoleRunnerDotNetToolPackage

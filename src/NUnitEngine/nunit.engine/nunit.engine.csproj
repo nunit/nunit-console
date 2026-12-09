@@ -17,7 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\NUnitCommon\nunit.common\nunit.common.csproj" />
+    <PackageReference Include="NUnit.Common" />
   </ItemGroup>
 
   <ItemGroup>
