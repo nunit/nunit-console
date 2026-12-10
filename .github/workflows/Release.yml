@@ -39,10 +39,12 @@ jobs:
     name: Release
     runs-on: windows-latest
 
+    # No Chocolatey key: build.cake leaves the Chocolatey package out of release
+    # builds until its dependencies install from the community feed (#1958).
+    # Add CHOCO_API_KEY (secrets.PUBLISH_CHOCOLATEY_ORG) back then.
     env:
       MYGET_API_KEY: ${{ secrets.PUBLISH_MYGET_ORG }}
       NUGET_API_KEY: ${{ secrets.PUBLISH_NUGET_ORG }}
-      CHOCO_API_KEY: ${{ secrets.PUBLISH_CHOCOLATEY_ORG }}
       GITHUB_ACCESS_TOKEN: ${{ secrets.GH_ACCESS_CP }}
 
     steps:

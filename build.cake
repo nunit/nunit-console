@@ -122,9 +122,14 @@ PackageDefinition NUnitConsoleRunnerChocolateyPackage = new ChocolateyPackage(
 BuildSettings.Packages.AddRange(new PackageDefinition[] {
     NUnitEnginePackage,
     NUnitConsoleRunnerNuGetPackage,
-    NUnitConsoleRunnerDotNetToolPackage,
-    NUnitConsoleRunnerChocolateyPackage
+    NUnitConsoleRunnerDotNetToolPackage
 });
+
+// Publication to Chocolatey stays off until the runner's agent dependencies can be
+// installed from the Chocolatey community feed (#1958). Until then the package is
+// left out of any run that would push it there, and is built and tested otherwise.
+if (!BuildSettings.IsPublishToChocolateyEnabled)
+    BuildSettings.Packages.Add(NUnitConsoleRunnerChocolateyPackage);
 
 Task("BuildPackages")
     .Description("Just build packages, without installing or running package tests")
