@@ -125,9 +125,12 @@ BuildSettings.Packages.AddRange(new PackageDefinition[] {
     NUnitConsoleRunnerDotNetToolPackage
 });
 
-// Publication to Chocolatey stays off until the runner's agent dependencies can be
-// installed from the Chocolatey community feed (#1958). Until then the package is
-// left out of any run that would push it there, and is built and tested otherwise.
+// The Chocolatey runner depends on agent packages at versions that are on MyGet but
+// not yet on the Chocolatey community feed, so a copy published there could not be
+// installed. IsPublishToChocolateyEnabled only looks at the branch and the tag, so the
+// package is left out of the runs where it is true (tagged releases on main) and is
+// built, tested and pushed to MyGet in all others. Remove this condition once the
+// agents are on the community feed.
 if (!BuildSettings.IsPublishToChocolateyEnabled)
     BuildSettings.Packages.Add(NUnitConsoleRunnerChocolateyPackage);
 
