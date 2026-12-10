@@ -38,6 +38,13 @@ namespace NUnit.Engine.Runners
         // MasterTestRunner is responsible for creating the test-run
         // element, which wraps all the individual assembly and project
         // results.
+        //
+        // An engine runner is created for each operation and disposed
+        // when the operation ends, so that test assemblies are not held
+        // between operations. Only the XML results are kept. A run keeps
+        // its engine runner until the run is over. See issue 1425.
+
+        private static readonly Logger log = InternalTrace.GetLogger(typeof(MasterTestRunner));
 
         private ITestEngineRunner? _engineRunner;
         private readonly IServiceLocator _services;
@@ -82,6 +89,11 @@ namespace NUnit.Engine.Runners
             // in case the client runner missed them. Currently,
             // there is nothing to check for the .NET 8.0 build.
             ValidatePackageSettings(package);
+
+            // Each operation loads the tests again. Use the same seed every
+            // time, so that generated test cases keep the same ids.
+            if (!package.Settings.HasSetting(SettingDefinitions.RandomSeed))
+                package.AddSetting(SettingDefinitions.RandomSeed.WithValue(new Random().Next()), true);
 
             TestPackage = package;
         }
@@ -152,7 +164,7 @@ namespace NUnit.Engine.Runners
         {
             EnsureNoRunInProgress(nameof(Load));
 
-            LoadResult = AdjustResultForProjects(GetEngineRunner().Load()).MakeTestRunResult(TestPackage);
+            LoadResult = AdjustResultForProjects(UseEngineRunner(r => r.Load())).MakeTestRunResult(TestPackage);
 
             return LoadResult.Xml;
         }
@@ -178,7 +190,7 @@ namespace NUnit.Engine.Runners
         {
             EnsureNoRunInProgress(nameof(Reload));
 
-            LoadResult = AdjustResultForProjects(GetEngineRunner().Reload()).MakeTestRunResult(TestPackage);
+            LoadResult = AdjustResultForProjects(UseEngineRunner(r => r.Reload())).MakeTestRunResult(TestPackage);
 
             return LoadResult.Xml;
         }
@@ -194,7 +206,7 @@ namespace NUnit.Engine.Runners
         {
             EnsureNoRunInProgress(nameof(CountTestCases));
 
-            return GetEngineRunner().CountTestCases(filter);
+            return UseEngineRunner(r => r.CountTestCases(filter));
         }
 
         /// <summary>
@@ -271,7 +283,7 @@ namespace NUnit.Engine.Runners
             EnsureNoRunInProgress(nameof(Explore));
 
             if (LoadResult is null)
-                LoadResult = AdjustResultForProjects(GetEngineRunner().Explore(filter)).MakeTestRunResult(TestPackage);
+                LoadResult = AdjustResultForProjects(UseEngineRunner(r => r.Explore(filter))).MakeTestRunResult(TestPackage);
 
             return LoadResult.Xml;
         }
@@ -292,9 +304,7 @@ namespace NUnit.Engine.Runners
                 if (disposing)
                 {
                     StopRunTimer();
-
-                    if (_engineRunner is not null)
-                        _engineRunner.Dispose();
+                    ReleaseEngineRunner();
                 }
 
                 _disposed = true;
@@ -347,6 +357,42 @@ namespace NUnit.Engine.Runners
             }
 
             return _engineRunner;
+        }
+
+        // Performs one operation on a new engine runner, then disposes it.
+        private T UseEngineRunner<T>(Func<ITestEngineRunner, T> operation)
+        {
+            try
+            {
+                return operation(GetEngineRunner());
+            }
+            finally
+            {
+                ReleaseEngineRunner();
+            }
+        }
+
+        // Disposes the engine runner, if any. The next operation creates a new one.
+        // An error while unloading is logged, so it doesn't hide the operation's result.
+        private void ReleaseEngineRunner()
+        {
+            ITestEngineRunner? runner;
+
+            // A ForcedStop holds the lock while it uses the runner.
+            lock (_runLock)
+            {
+                runner = _engineRunner;
+                _engineRunner = null;
+            }
+
+            try
+            {
+                runner?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                log.Error("Error disposing engine runner: {0}", ExceptionHelper.BuildMessageAndStackTrace(ex));
+            }
         }
 
         // The TestEngineResult returned to MasterTestRunner contains no info
@@ -462,8 +508,8 @@ namespace NUnit.Engine.Runners
         /// </summary>
         private void UnloadPackage()
         {
+            // No engine runner is kept between operations, so only the result is dropped.
             LoadResult = null;
-            _engineRunner?.Unload();
         }
 
         /// <summary>
@@ -538,6 +584,7 @@ namespace NUnit.Engine.Runners
             }
             catch
             {
+                ReleaseEngineRunner();
                 EndRun();
                 throw;
             }
@@ -593,6 +640,9 @@ namespace NUnit.Engine.Runners
             // Separate calls to allow easy debugging.
             // First Run the test getting a result with separate XML for each assembly
             var initialResult = GetEngineRunner().Run(_eventDispatcher, filter);
+
+            // The run is over, so release the test assemblies.
+            ReleaseEngineRunner();
 
             // After a forced stop, tests and suites that were running may never
             // report completion, for example because their agent was killed.

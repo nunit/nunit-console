@@ -408,7 +408,8 @@ namespace NUnit.ConsoleRunner
             this.Add("inprocess", "Run tests in the console process, using the in-process agent, rather than in a separate agent process.",
                 v => RunInProcess = !string.IsNullOrEmpty(v));
 
-            this.Add("dispose-runners", "Dispose each test runner after it has finished running its tests.",
+            // Obsolete: the engine now always disposes its runners. Remove in 5.0.
+            this.Add("dispose-runners", "Obsolete, and has no effect: test runners are always disposed after use.",
                 v => DisposeRunners = !string.IsNullOrEmpty(v));
 
             this.Add("shadowcopy", "Shadow copy test files",
