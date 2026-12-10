@@ -573,15 +573,55 @@ BothRunnerTests.Add(new PackageTest(1, "ListResolutionStatistics_Run")
 // RUN TESTS USING EACH OF OUR EXTENSIONS
 //////////////////////////////////////////////////////////////////////
 
-//StandardRunnerTests.Add(new PackageTest(1, "FakeEventListenerTest")
-//{
-//    Description = "Test that event listener gets all reports",
-//    Arguments = "testdata/net462/mock-assembly.dll --extensionDirectory ../../src/TestData/FakeExtensions",
-//    ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v4.6.2")
-//});
+// The fake extensions are built into bin/<config>/fakes. FakeEventListenerExtension
+// writes a line to the console for each event it receives.
+StandardRunnerTests.Add(new PackageTest(1, "FakeEventListenerTest_Net462")
+{
+    Description = "V4 listener extension from an added directory receives the events of the run",
+    Arguments = "testdata/net462/mock-assembly.dll --extensionDirectory fakes/net462",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETFramework,Version=v4.6.2"),
+    ExpectedOutput = new[] {
+        Contains("EventListener: <start-run", exactly: 1),
+        Contains("EventListener: <test-case", atleast: 1),
+        Contains("EventListener: <test-run", exactly: 1)
+    }
+});
 
-// TODO: Add back extension tests after latest changes to ExtensionManager
-// are ported. Most extensions will require an update to work under V4.
+StandardRunnerTests.Add(new PackageTest(1, "FakeEventListenerTest_Net10")
+{
+    Description = "V4 listener extension from an added directory receives the events of the run",
+    Arguments = "testdata/net10.0/mock-assembly.dll --extensionDirectory fakes/net462",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v10.0"),
+    ExpectedOutput = new[] {
+        Contains("EventListener: <start-run", exactly: 1),
+        Contains("EventListener: <test-case", atleast: 1),
+        Contains("EventListener: <test-run", exactly: 1)
+    }
+});
+
+NetCoreRunnerTests.Add(new PackageTest(1, "FakeEventListenerTest_Net462")
+{
+    Description = "V4 listener extension from an added directory receives the events of the run",
+    Arguments = "testdata/net462/mock-assembly.dll --extensionDirectory fakes/netstandard2.0",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETFramework,Version=v4.6.2"),
+    ExpectedOutput = new[] {
+        Contains("EventListener: <start-run", exactly: 1),
+        Contains("EventListener: <test-case", atleast: 1),
+        Contains("EventListener: <test-run", exactly: 1)
+    }
+});
+
+NetCoreRunnerTests.Add(new PackageTest(1, "FakeEventListenerTest_Net10")
+{
+    Description = "V4 listener extension from an added directory receives the events of the run",
+    Arguments = "testdata/net10.0/mock-assembly.dll --extensionDirectory fakes/netstandard2.0",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v10.0"),
+    ExpectedOutput = new[] {
+        Contains("EventListener: <start-run", exactly: 1),
+        Contains("EventListener: <test-case", atleast: 1),
+        Contains("EventListener: <test-run", exactly: 1)
+    }
+});
 
 //NUnit Project Loader Tests
 BothRunnerTests.Add(new PackageTest(1, "NUnitProjectTest1")

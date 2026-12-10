@@ -4,6 +4,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.Versioning;
 using System.Xml;
 using NUnit.Engine.Extensibility;
 using NUnit.Extensibility;
@@ -19,13 +20,15 @@ namespace NUnit.Engine.Fakes
         public IFrameworkDriver GetDriver(string id, AssemblyName reference) => throw new NotImplementedException();
 #endif
 
-        public bool IsSupportedTestFramework(AssemblyName reference) => throw new NotImplementedException();
+        // Never claim a test assembly, so the real drivers run it.
+        public bool IsSupportedTestFramework(AssemblyName reference) => false;
     }
 
     [Extension(ExtensibilityVersion = "4.0.0")]
     public class FakeProjectLoaderExtension : IProjectLoader
     {
-        public bool CanLoadFrom(string path) => throw new NotImplementedException();
+        // Never claim a file, so it doesn't interfere with real projects.
+        public bool CanLoadFrom(string path) => false;
 
         public IProject LoadFrom(string path) => throw new NotImplementedException();
     }
@@ -40,6 +43,10 @@ namespace NUnit.Engine.Fakes
         public void WriteResultFile(XmlNode resultNode, string outputPath) => throw new NotImplementedException();
     }
 
+    /// <summary>
+    /// Writes a line to the console for each event, abbreviated, so package tests
+    /// can tell that a listener extension was installed and called.
+    /// </summary>
     [Extension(ExtensibilityVersion = "4.0.0")]
     public class FakeEventListenerExtension : ITestEventListener
     {
@@ -89,9 +96,11 @@ namespace NUnit.Engine.Fakes
     [Extension(ExtensibilityVersion = "4.0.0")]
     public class FakeAgentLauncherExtension : IAgentLauncher
     {
-        public TestAgentInfo AgentInfo => throw new NotImplementedException();
+        public TestAgentInfo AgentInfo { get; } = new TestAgentInfo(
+            typeof(FakeAgentLauncherExtension).FullName, TestAgentType.LocalProcess, new FrameworkName(".NETFramework,Version=v4.6.2"));
 
-        public bool CanCreateAgent(TestPackage package) => throw new NotImplementedException();
+        // Never offer to run a package, so the real agents run it.
+        public bool CanCreateAgent(TestPackage package) => false;
 
         public Process CreateAgent(Guid agentId, string agencyUrl, TestPackage package) => throw new NotImplementedException();
     }

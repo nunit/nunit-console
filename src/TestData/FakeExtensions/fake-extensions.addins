@@ -1,4 +1,0 @@
-# This file isn't copied anywhere but is used by one of our 
-# package tests to exercise the --extensionDirectory option
-../../../bin/Release/fakesv1/**/FakeExtensions.dll
-../../../bin/Release/fakesv2/**/FakeExtensions.dll
