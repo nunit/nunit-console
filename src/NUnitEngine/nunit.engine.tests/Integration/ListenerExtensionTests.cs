@@ -58,7 +58,7 @@ namespace NUnit.Engine.Integration
         }
 
         [Test]
-        public void ListenerExtensionReceivesEveryEventOfTheRun()
+        public void ListenerExtensionReceivesStartTestCaseAndEndEvents()
         {
             var path = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, $"../testdata/{RuntimeDir}/mock-assembly.dll"));
             Assert.That(File.Exists(path), Is.True, $"Test data not found: {path}");
