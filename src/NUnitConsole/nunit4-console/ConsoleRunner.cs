@@ -505,10 +505,6 @@ namespace NUnit.ConsoleRunner
             if (options.RunInProcess)
                 package.AddSetting(SettingDefinitions.RequestedAgentType.WithValue(nameof(TestAgentType.InProcess)), true);
 
-            // Console runner always sets DisposeRunners
-            //if (options.DisposeRunners)
-            package.AddSetting(SettingDefinitions.DisposeRunners.WithValue(true), true);
-
             if (options.ShadowCopyFiles)
                 package.AddSetting(SettingDefinitions.ShadowCopyFiles.WithValue(true), true);
 
