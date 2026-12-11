@@ -151,6 +151,33 @@ namespace NUnit.Engine.Runners
             }
         }
 
+        // Reported by oznetmaster on nunit/nunit-console#1998.
+        [Test]
+        public void AssemblySeedIsKeptWhenOthersHaveNone()
+        {
+            var package = new TestPackage("test1.dll", "test2.dll");
+            package.SubPackages[0].AddSetting(SettingDefinitions.RandomSeed.WithValue(1234), true);
+
+            using (new MasterTestRunner(_services, package))
+            {
+                Assert.That(package.SubPackages[0].Settings.GetValueOrDefault(SettingDefinitions.RandomSeed), Is.EqualTo(1234));
+                Assert.That(package.SubPackages[1].Settings.HasSetting(SettingDefinitions.RandomSeed), Is.True, "The assembly without a seed gets one");
+            }
+        }
+
+        [Test]
+        public void TopLevelSeedIsUsedWhenNotCopiedToAssemblies()
+        {
+            var package = new TestPackage(_testFiles);
+            package.AddSetting(SettingDefinitions.RandomSeed.WithValue(1234), false);
+
+            using (new MasterTestRunner(_services, package))
+            {
+                foreach (var leaf in package.Select(p => !p.HasSubPackages))
+                    Assert.That(leaf.Settings.GetValueOrDefault(SettingDefinitions.RandomSeed), Is.EqualTo(1234));
+            }
+        }
+
         private System.Collections.Generic.IList<TestPackage> LeafPackages() => _package.Select(p => !p.HasSubPackages);
     }
 }

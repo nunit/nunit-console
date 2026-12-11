@@ -92,10 +92,28 @@ namespace NUnit.Engine.Runners
 
             // Each operation loads the tests again. Use the same seed every
             // time, so that generated test cases keep the same ids.
-            if (!package.Settings.HasSetting(SettingDefinitions.RandomSeed))
-                package.AddSetting(SettingDefinitions.RandomSeed.WithValue(new Random().Next()), true);
+            EnsureRandomSeeds(package, new Random().Next());
 
             TestPackage = package;
+        }
+
+        // Gives every package that has no seed the seed of its nearest ancestor
+        // that has one, or the default if none does. Seeds already set are kept.
+        private static void EnsureRandomSeeds(TestPackage package, int inheritedSeed)
+        {
+            int seed;
+            if (package.Settings.HasSetting(SettingDefinitions.RandomSeed))
+            {
+                seed = package.Settings.GetValueOrDefault(SettingDefinitions.RandomSeed);
+            }
+            else
+            {
+                seed = inheritedSeed;
+                package.Settings.Add(SettingDefinitions.RandomSeed.WithValue(seed));
+            }
+
+            foreach (var subPackage in package.SubPackages)
+                EnsureRandomSeeds(subPackage, seed);
         }
 
         /// <summary>
