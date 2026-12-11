@@ -67,12 +67,37 @@
     <PackageReference Include="NUnit.Common" />
   </ItemGroup>
 
+  <!-- Bundled agents. A dotnet tool can't have dependencies installed beside it, so the
+       runner carries each agent itself. Publishing copies an agent package's tools folder
+       to NUnit.Extension.<Agent>/tools/ beside the runner, where the engine finds it as it
+       would an installed package. Pack uses the published files, and so will the standalone
+       executable. The build output is left alone: Cake's InstallNuGetAgents puts agents in bin. -->
   <ItemGroup>
-    <PackageReference Include="NUnit.Extension.Net462PluggableAgent" />
-    <PackageReference Include="NUnit.Extension.Net80PluggableAgent" />
-    <PackageReference Include="NUnit.Extension.Net90PluggableAgent" />
-    <PackageReference Include="NUnit.Extension.Net10PluggableAgent" />
-    <PackageReference Include="NUnit.Extension.Net11PluggableAgent" />
+    <PackageReference Include="NUnit.Extension.Net462PluggableAgent" GeneratePathProperty="true" />
+    <PackageReference Include="NUnit.Extension.Net80PluggableAgent" GeneratePathProperty="true" />
+    <PackageReference Include="NUnit.Extension.Net90PluggableAgent" GeneratePathProperty="true" />
+    <PackageReference Include="NUnit.Extension.Net10PluggableAgent" GeneratePathProperty="true" />
+    <PackageReference Include="NUnit.Extension.Net11PluggableAgent" GeneratePathProperty="true" />
   </ItemGroup>
+
+  <ItemGroup>
+    <BundledAgent Include="NUnit.Extension.Net462PluggableAgent" PackagePath="$(PkgNUnit_Extension_Net462PluggableAgent)" />
+    <BundledAgent Include="NUnit.Extension.Net80PluggableAgent" PackagePath="$(PkgNUnit_Extension_Net80PluggableAgent)" />
+    <BundledAgent Include="NUnit.Extension.Net90PluggableAgent" PackagePath="$(PkgNUnit_Extension_Net90PluggableAgent)" />
+    <BundledAgent Include="NUnit.Extension.Net10PluggableAgent" PackagePath="$(PkgNUnit_Extension_Net10PluggableAgent)" />
+    <BundledAgent Include="NUnit.Extension.Net11PluggableAgent" PackagePath="$(PkgNUnit_Extension_Net11PluggableAgent)" />
+  </ItemGroup>
+
+  <!-- Runs after the SDK resolves conflicts between package files, which goes by file name and
+       would otherwise drop the runner's own copies of assemblies that the agents also carry. -->
+  <Target Name="PublishBundledAgents" AfterTargets="ComputeResolvedFilesToPublishList">
+    <Error Condition="'%(BundledAgent.PackagePath)' == ''" Text="Package %(BundledAgent.Identity) has not been restored." />
+    <ItemGroup>
+      <_BundledAgentFile Include="%(BundledAgent.PackagePath)/tools/**" AgentName="%(BundledAgent.Identity)" />
+      <ResolvedFileToPublish Include="@(_BundledAgentFile)"
+                             RelativePath="%(_BundledAgentFile.AgentName)/tools/%(_BundledAgentFile.RecursiveDir)%(_BundledAgentFile.Filename)%(_BundledAgentFile.Extension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

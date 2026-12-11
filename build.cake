@@ -78,22 +78,85 @@ PackageDefinition NUnitConsoleRunnerNuGetPackage = new NuGetPackage(
         + $"NUnit.ConsoleRunner.{BuildSettings.PackageVersion}/tools/nunit-console.exe"),
     tests: StandardRunnerTests);
 
-PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new DotNetToolPackage(
+// A dotnet tool can't have dependencies installed beside it, so NUnit.ConsoleRunner.NetCore
+// carries the bundled agents itself, each in a NUnit.Extension.* folder beside the runner.
+const string NETCORE_TOOL_DIR = ".store/nunit.consolerunner.netcore/**/tools/net10.0/any";
+
+PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new IsolatedDotNetToolPackage(
     id: "NUnit.ConsoleRunner.NetCore",
     source: BuildSettings.SourceDirectory + "NUnitConsole/nunit4-netcore-console/nunit4-netcore-console.csproj",
     checks: new PackageCheck[]
     {
         HasFiles("nunit.exe"),
-        HasDirectory(".store/nunit.consolerunner.netcore/**/tools/net10.0/any").WithFiles(
+        HasDirectory(NETCORE_TOOL_DIR).WithFiles(
             "nunit-netcore-console.dll", "nunit-netcore-console.dll.config", "nunit-netcore-console.exe",
             "nunit-netcore-console.runtimeconfig.json", "DotnetToolSettings.xml",
-            "NUnit.Common.dll", "NUnit.Engine.Api.dll", "nunit.engine.dll", 
-            "NUnit.Extensibility.Api.dll", "NUnit.Extensibility.dll", "TestCentric.Metadata.dll"),
-        // TODO: Fix recipe so dependency check works for DotNetToolPackage. Issue #141
-        //HasDependencies(KnownExtensions.BundledNuGetAgents)
-    },
-    testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory + "nunit.exe"),
+            "NUnit.Common.dll", "NUnit.Engine.Api.dll", "nunit.engine.dll",
+            "NUnit.Extensibility.Api.dll", "NUnit.Extensibility.dll", "TestCentric.Metadata.dll")
+    }.Concat(KnownExtensions.BundledAgents.Select(agent =>
+        HasDirectory($"{NETCORE_TOOL_DIR}/{agent.NuGetPackage.Id}/tools/agent").WithFile("nunit.agent.core.dll")))
+    .ToArray(),
+    testRunner: new ConsoleRunnerSelfTester(IsolatedDotNetToolPackage.InstallDirectory + "nunit.exe"),
     tests: NetCoreRunnerTests);
+
+// The recipe installs the dotnet tool in the same folder as the NuGet packages and keeps
+// the agents installed there as dependencies of NUnit.ConsoleRunner. The engine searches
+// upwards from the tool for extensions, so it would find those agents and hide any missing
+// from the tool itself. This installs the tool, and any extensions its tests need, in a
+// folder of its own, empty at the start, as a clean install would be.
+//
+// The folder is under the system temp folder, not the repository, because the tool store
+// adds about 190 characters to the path of each bundled agent. Windows can't start the
+// .NET Framework agents from a path much over 250 characters, which a folder inside a
+// typical checkout already exceeds. The folder name holds a hash of the checkout's path,
+// so builds in different checkouts or worktrees don't share it.
+public class IsolatedDotNetToolPackage : DotNetToolPackage
+{
+    // Longest path of an installed exe before we warn. Windows refuses to start an exe
+    // whose path reaches 260 characters, and a .NET Framework exe also needs its
+    // .exe.config (7 more characters) to stay under that. Other files aren't affected.
+    const int EXE_PATH_WARNING_LENGTH = 252;
+
+    public static string InstallDirectory { get; } = GetInstallDirectory();
+
+    private static string GetInstallDirectory()
+    {
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+        {
+            var bytes = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(
+                System.IO.Path.GetFullPath(BuildSettings.ProjectDirectory).ToLowerInvariant()));
+            var hash = BitConverter.ToString(bytes, 0, 3).Replace("-", "").ToLowerInvariant();
+            return System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"nunit-tool-{hash}")
+                .Replace('\\', '/') + "/";
+        }
+    }
+
+    public IsolatedDotNetToolPackage(
+        string id, string source, IPackageTestRunner testRunner = null,
+        PackageCheck[] checks = null, IEnumerable<PackageTest> tests = null)
+    : base(id, source, testRunner: testRunner, checks: checks, tests: tests) { }
+
+    public override string PackageInstallDirectory => InstallDirectory;
+    public override string ExtensionInstallDirectory => InstallDirectory;
+
+    public override void InstallPackage()
+    {
+        if (System.IO.Directory.Exists(InstallDirectory))
+            System.IO.Directory.Delete(InstallDirectory, recursive: true);
+
+        base.InstallPackage();
+
+        var longest = System.IO.Directory
+            .EnumerateFiles(InstallDirectory, "*.exe", System.IO.SearchOption.AllDirectories)
+            .Select(System.IO.Path.GetFullPath)
+            .OrderByDescending(path => path.Length)
+            .First();
+        Console.WriteLine($"Longest installed exe path: {longest.Length} characters");
+        if (longest.Length > EXE_PATH_WARNING_LENGTH)
+            Console.WriteLine($"WARNING: {longest} is {longest.Length} characters long. " +
+                "Windows may be unable to start the .NET Framework agents. Use a shorter TEMP folder.");
+    }
+}
 
 // Add all packages to BuildSettings in order they should be build.
 // Dependencies must precede all the packages that depend on them.
