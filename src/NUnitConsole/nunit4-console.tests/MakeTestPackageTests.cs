@@ -45,6 +45,7 @@ namespace NUnit.ConsoleRunner
         [TestCase("--mainthread", FrameworkPackageSettings.RunOnMainThread, true)]
         [TestCase("--skipnontestassemblies", "SkipNonTestAssemblies", true)]
         [TestCase("--inprocess", "RequestedAgentType", "InProcess")]
+        [TestCase("--debug-console", "DebugConsole", true)]
 #if NETCOREAPP
         [TestCase("--list-resolution-stats", "ListResolutionStats", true)]
 #else
@@ -58,9 +59,7 @@ namespace NUnit.ConsoleRunner
         [TestCase("--debug", FrameworkPackageSettings.DebugTests, true)]
         [TestCase("--pause", FrameworkPackageSettings.PauseBeforeRun, true)]
         [TestCase("--set-principal-policy:UnauthenticatedPrincipal", "PrincipalPolicy", "UnauthenticatedPrincipal")]
-#if DEBUG
         [TestCase("--debug-agent", "DebugAgent", true)]
-#endif
 #endif
         public void WhenOptionIsSpecified_PackageIncludesSetting(string option, string key, object val)
         {

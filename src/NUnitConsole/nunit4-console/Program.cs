@@ -58,10 +58,8 @@ namespace NUnit.ConsoleRunner
                 return ConsoleRunner.INVALID_ARG;
             }
 
-#if DEBUG
             if (Options.DebugConsole)
                 Debugger.Launch();
-#endif
 
             // TODO: Should validation be moved to the options processing and
             // the actual application to the ConsoleRunner class?

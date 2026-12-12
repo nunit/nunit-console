@@ -173,10 +173,8 @@ namespace NUnit.ConsoleRunner
         [TestCase(FrameworkPackageSettings.DebugTests, "debug")]
         [TestCase(FrameworkPackageSettings.PauseBeforeRun, "pause")]
         [TestCase("LoadUserProfile", "loaduserprofile")]
-#if DEBUG
         [TestCase("DebugAgent", "debug-agent")]
         [TestCase("DebugConsole", "debug-console")]
-#endif
         public void CanRecognizeBooleanOptions(string propertyName, string pattern)
         {
             string[] prototypes = pattern.Split('|');

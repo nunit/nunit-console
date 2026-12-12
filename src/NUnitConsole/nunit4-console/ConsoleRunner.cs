@@ -557,7 +557,6 @@ namespace NUnit.ConsoleRunner
             if (options.PrincipalPolicy is not null)
                 package.AddSetting(SettingDefinitions.PrincipalPolicy.WithValue(options.PrincipalPolicy), true);
 
-#if DEBUG
             if (options.DebugAgent)
                 package.AddSetting(SettingDefinitions.DebugAgent.WithValue(true), true);
             if (options.DebugConsole)
@@ -566,7 +565,6 @@ namespace NUnit.ConsoleRunner
             //foreach (KeyValuePair<string, object> entry in package.Settings)
             //    if (!(entry.Value is string || entry.Value is int || entry.Value is bool))
             //        throw new Exception(string.Format("Package setting {0} is not a valid type", entry.Key));
-#endif
 
             if (options.DefaultTestNamePattern is not null)
                 package.AddSetting(SettingDefinitions.DefaultTestNamePattern.WithValue(options.DefaultTestNamePattern), true);
