@@ -209,6 +209,17 @@ namespace NUnit.ConsoleRunner
             }
         }
 
+        [TestCase("debug-agent")]
+        [TestCase("debug-console")]
+        public void DebugLaunchOptionsAreHiddenFromHelp(string option)
+        {
+            var writer = new StringWriter();
+            ConsoleMocks.Options().WriteOptionDescriptions(writer);
+
+            Assert.That(writer.ToString(), Does.Not.Contain("--" + option));
+            Assert.That(writer.ToString(), Does.Contain("--pause"));
+        }
+
         [TestCase("WhereClause", "where", new string[] { "cat==Fast" }, new string[0])]
         [TestCase("ActiveConfig", "config", new string[] { "Debug" }, new string[0])]
         [TestCase("OutFile", "output|out", new string[] { "output.txt" }, new string[0])]
