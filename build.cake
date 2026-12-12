@@ -95,6 +95,28 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new DotNetToolPackage(
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory + "nunit.exe"),
     tests: NetCoreRunnerTests);
 
+// The chocolatey console runner has to follow special chocolatey conventions.
+// Its package tests leave out those needing the V2 result writer, which has no
+// chocolatey package at the version we test.
+PackageDefinition NUnitConsoleRunnerChocolateyPackage = new ChocolateyPackage(
+    id: "nunit-console-runner",
+    description: RUNNER_DESCRIPTION,
+    packageContent: new PackageContent()
+        .WithDirectories(
+            new DirectoryContent("tools").WithFiles(
+                "../../LICENSE.txt", "../../NOTICES.txt", "../../choco/VERIFICATION.txt",
+                "net462/nunit-console.exe", "net462/nunit-console.exe.config",
+                "net462/nunit.engine.dll", "net462/nunit.extensibility.dll", "net462/nunit.extensibility.api.dll",
+                "net462/nunit.common.dll", "net462/nunit.engine.api.dll", "net462/testcentric.metadata.dll") )
+        .WithDependencies(KnownExtensions.BundledChocolateyAgents),
+    // Keeping separate check for dependencies until PackageContent automatic verification handles them
+    checks: new PackageCheck[] {
+        HasDependencies(KnownExtensions.BundledChocolateyAgents)
+    },
+    testRunner: new ConsoleRunnerSelfTester(BuildSettings.ChocolateyTestDirectory
+        + $"nunit-console-runner.{BuildSettings.PackageVersion}/tools/nunit-console.exe"),
+    tests: StandardRunnerTests.Where(test => !test.ExtensionsNeeded.Contains(KnownExtensions.NUnitV2ResultWriter)));
+
 // Add all packages to BuildSettings in order they should be build.
 // Dependencies must precede all the packages that depend on them.
 BuildSettings.Packages.AddRange(new PackageDefinition[] {
@@ -102,6 +124,15 @@ BuildSettings.Packages.AddRange(new PackageDefinition[] {
     NUnitConsoleRunnerNuGetPackage,
     NUnitConsoleRunnerDotNetToolPackage
 });
+
+// The Chocolatey runner depends on agent packages at versions that are on MyGet but
+// not yet on the Chocolatey community feed, so a copy published there could not be
+// installed. IsPublishToChocolateyEnabled only looks at the branch and the tag, so the
+// package is left out of the runs where it is true (tagged releases on main) and is
+// built, tested and pushed to MyGet in all others. Remove this condition once the
+// agents are on the community feed.
+if (!BuildSettings.IsPublishToChocolateyEnabled)
+    BuildSettings.Packages.Add(NUnitConsoleRunnerChocolateyPackage);
 
 Task("BuildPackages")
     .Description("Just build packages, without installing or running package tests")
