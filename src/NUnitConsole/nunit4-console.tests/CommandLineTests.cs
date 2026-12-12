@@ -173,10 +173,8 @@ namespace NUnit.ConsoleRunner
         [TestCase(FrameworkPackageSettings.DebugTests, "debug")]
         [TestCase(FrameworkPackageSettings.PauseBeforeRun, "pause")]
         [TestCase("LoadUserProfile", "loaduserprofile")]
-#if DEBUG
         [TestCase("DebugAgent", "debug-agent")]
         [TestCase("DebugConsole", "debug-console")]
-#endif
         public void CanRecognizeBooleanOptions(string propertyName, string pattern)
         {
             string[] prototypes = pattern.Split('|');
@@ -209,6 +207,17 @@ namespace NUnit.ConsoleRunner
                 options = ConsoleMocks.Options("/" + option);
                 Assert.That((bool?)property.GetValue(options, null), Is.EqualTo(true), "Didn't recognize /" + option);
             }
+        }
+
+        [TestCase("debug-agent")]
+        [TestCase("debug-console")]
+        public void DebugLaunchOptionsAreHiddenFromHelp(string option)
+        {
+            var writer = new StringWriter();
+            ConsoleMocks.Options().WriteOptionDescriptions(writer);
+
+            Assert.That(writer.ToString(), Does.Not.Contain("--" + option));
+            Assert.That(writer.ToString(), Does.Contain("--pause"));
         }
 
         [TestCase("WhereClause", "where", new string[] { "cat==Fast" }, new string[0])]
