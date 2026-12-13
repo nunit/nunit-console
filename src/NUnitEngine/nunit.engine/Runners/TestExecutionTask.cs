@@ -10,13 +10,11 @@ namespace NUnit.Engine.Runners
         private readonly ITestEventListener _listener;
         private readonly TestFilter _filter;
         private volatile TestEngineResult? _result;
-        private readonly bool _disposeRunner;
         private bool _hasExecuted = false;
         private Exception? _unloadException;
 
-        public TestExecutionTask(ITestEngineRunner runner, ITestEventListener listener, TestFilter filter, bool disposeRunner)
+        public TestExecutionTask(ITestEngineRunner runner, ITestEventListener listener, TestFilter filter)
         {
-            _disposeRunner = disposeRunner;
             _filter = filter;
             _listener = listener;
             _runner = runner;
@@ -31,10 +29,10 @@ namespace NUnit.Engine.Runners
             }
             finally
             {
+                // The runner isn't used again, so release its agent now.
                 try
                 {
-                    if (_disposeRunner)
-                        _runner.Dispose();
+                    _runner.Dispose();
                 }
                 catch (Exception e)
                 {

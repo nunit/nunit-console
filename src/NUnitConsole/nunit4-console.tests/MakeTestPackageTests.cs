@@ -36,7 +36,6 @@ namespace NUnit.ConsoleRunner
 
         [TestCase("--testRunTimeout=200000", "TestRunTimeout", 200000)]
         [TestCase("--testCaseTimeout=50", FrameworkPackageSettings.DefaultTimeout, 50)]
-        [TestCase("--dispose-runners", "DisposeRunners", true)]
         [TestCase("--config=Release", "ActiveConfig", "Release")]
         [TestCase("--trace=Error", FrameworkPackageSettings.InternalTraceLevel, "Error")]
         [TestCase("--trace=error", FrameworkPackageSettings.InternalTraceLevel, "Error")]
@@ -46,6 +45,7 @@ namespace NUnit.ConsoleRunner
         [TestCase("--mainthread", FrameworkPackageSettings.RunOnMainThread, true)]
         [TestCase("--skipnontestassemblies", "SkipNonTestAssemblies", true)]
         [TestCase("--inprocess", "RequestedAgentType", "InProcess")]
+        [TestCase("--debug-console", "DebugConsole", true)]
 #if NETCOREAPP
         [TestCase("--list-resolution-stats", "ListResolutionStats", true)]
 #else
@@ -59,9 +59,7 @@ namespace NUnit.ConsoleRunner
         [TestCase("--debug", FrameworkPackageSettings.DebugTests, true)]
         [TestCase("--pause", FrameworkPackageSettings.PauseBeforeRun, true)]
         [TestCase("--set-principal-policy:UnauthenticatedPrincipal", "PrincipalPolicy", "UnauthenticatedPrincipal")]
-#if DEBUG
         [TestCase("--debug-agent", "DebugAgent", true)]
-#endif
 #endif
         public void WhenOptionIsSpecified_PackageIncludesSetting(string option, string key, object val)
         {
@@ -133,13 +131,22 @@ namespace NUnit.ConsoleRunner
         }
 
         [Test]
-        public void WhenNoOptionsAreSpecified_PackageContainsOnlyThreeSettings()
+        public void WhenNoOptionsAreSpecified_PackageContainsOnlyTwoSettings()
         {
             var options = ConsoleMocks.Options("test.dll");
             var package = ConsoleRunner.MakeTestPackage(options);
 
-            string[] expected = new string[] { "WorkDirectory", "InternalTraceLevel", "DisposeRunners" };
+            string[] expected = new string[] { "WorkDirectory", "InternalTraceLevel" };
             Assert.That(package.Settings.Select(s => s.Name), Is.EquivalentTo(expected));
+        }
+
+        [Test]
+        public void ObsoleteDisposeRunnersOptionAddsNoSetting()
+        {
+            var options = ConsoleMocks.Options("test.dll", "--dispose-runners");
+            var package = ConsoleRunner.MakeTestPackage(options);
+
+            Assert.That(package.Settings.Select(s => s.Name), Does.Not.Contain("DisposeRunners"));
         }
     }
 }

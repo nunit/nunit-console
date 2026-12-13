@@ -99,13 +99,13 @@ namespace NUnit.Engine.Runners
             _engineRunner.Received().Run(Arg.Any<TestEventDispatcher>(), filter);
         }
 
+        // Outside a run there is no engine runner to stop. See StopCallsArePassedOnDuringRun.
         [Test]
-        public void RequestStop()
+        public void RequestStopWithoutRunIsIgnored()
         {
-            _masterTestRunner.GetEngineRunner();
-            _masterTestRunner.RequestStop();
+            Assert.That(() => _masterTestRunner.RequestStop(), Throws.Nothing);
 
-            _engineRunner.Received().RequestStop();
+            _services.TestRunnerFactory.DidNotReceiveWithAnyArgs().MakeTestRunner(default!);
         }
 
         private const int WAIT_TIMEOUT = 10000;

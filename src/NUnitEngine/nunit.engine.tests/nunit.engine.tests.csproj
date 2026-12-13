@@ -30,6 +30,8 @@
     <ProjectReference Include="..\..\TestData\mock-assembly\mock-assembly.csproj" />
     <!-- Built for the stop tests, which load it from testdata. Not referenced. -->
     <ProjectReference Include="..\..\TestData\hanging-assembly\hanging-assembly.csproj" ReferenceOutputAssembly="false" />
+    <!-- Built for the listener extension tests, which load it from fakes. Not referenced. -->
+    <ProjectReference Include="..\..\TestData\FakeExtensions\2.0\FakeExtensions.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\nunit.engine\nunit.engine.csproj" />
   </ItemGroup>
   

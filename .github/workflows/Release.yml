@@ -39,8 +39,10 @@ jobs:
     name: Release
     runs-on: windows-latest
 
-    # No Chocolatey key: the console builds no Chocolatey package until
-    # nunit/nunit-console#1958 restores it. Add CHOCO_API_KEY back then.
+    # No Chocolatey key yet: build.cake leaves the Chocolatey runner out of tagged
+    # releases, because the agent versions it depends on are on MyGet but not yet on
+    # the Chocolatey community feed. Once they are, remove that condition and add
+    # CHOCO_API_KEY: ${{ secrets.PUBLISH_CHOCOLATEY_ORG }} here.
     env:
       MYGET_API_KEY: ${{ secrets.PUBLISH_MYGET_ORG }}
       NUGET_API_KEY: ${{ secrets.PUBLISH_NUGET_ORG }}
