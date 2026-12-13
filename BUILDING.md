@@ -104,6 +104,20 @@ The existing acceptance-folder fixture which checks that an engine can be
 instantiated inside a test remains a unit test. Existing ignored or explicit
 tests retain their existing behavior; categories do not enable them.
 
+### Package tests of the dotnet tool and path length
+
+The dotnet tool carries the bundled agents inside its own install folder, about 190
+characters below the folder it is installed into. Windows can't start the .NET Framework
+agents from a path much over 250 characters. For that reason, the package tests install
+the tool under the system temp folder (`TEMP` on Windows), in a folder named
+`nunit-tool-` followed by a short hash of your checkout's path, not under `packages/tests`.
+
+With the usual temp folder, `C:\Users\<name>\AppData\Local\Temp`, this leaves room for a
+user name of about 15 characters. The build prints the length of the longest installed
+exe path, and a warning if it is over 252 characters. If you see the warning, or the .NET 4.6.2 package
+tests of the tool fail with "The filename or extension is too long", set `TEMP` to a
+shorter folder, such as `C:\Temp`, before running the build.
+
 ### Building and testing for Linux on a Windows machine
 
 > _**NOTE:** Instructions in this section have not yet been verified on the latest build of the console and engine.
