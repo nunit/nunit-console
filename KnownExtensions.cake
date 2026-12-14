@@ -15,6 +15,19 @@ public static class KnownExtensions
     public static ExtensionSpecifier TeamCityEventListener = new ExtensionSpecifier(
         "NUnit.Extension.TeamCityEventListener", "nunit-extension-teamcity-event-listener", "1.0.9");
 
+    // Test extensions from nunit/nunit-test-extensions, used only by the package tests.
+    // They are published to MyGet alone, never to nuget.org or chocolatey.org, so the
+    // version is a MyGet alpha that must stay on the feed. To change it, make sure the
+    // new alpha is kept on MyGet first.
+    public static readonly ExtensionSpecifier TestEventListener = new ExtensionSpecifier(
+        "NUnit.Extension.TestEventListener", "nunit-extension-test-event-listener", "1.0.0-alpha.4");
+    public static readonly ExtensionSpecifier TestResultWriter = new ExtensionSpecifier(
+        "NUnit.Extension.TestResultWriter", "nunit-extension-test-result-writer", "1.0.0-alpha.4");
+    public static readonly ExtensionSpecifier TestProjectLoader = new ExtensionSpecifier(
+        "NUnit.Extension.TestProjectLoader", "nunit-extension-test-project-loader", "1.0.0-alpha.4");
+    public static readonly ExtensionSpecifier TestService = new ExtensionSpecifier(
+        "NUnit.Extension.TestService", "nunit-extension-test-service", "1.0.0-alpha.4");
+
     // Pluggable Agents for different target frameworks. Versions specified are the latest
     // production releases of each agent, which can be modified in build.cake
     public static readonly ExtensionSpecifier Net462PluggableAgent = new ExtensionSpecifier(
