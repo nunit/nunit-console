@@ -49,9 +49,6 @@
   <Folder Name="/Solution Items/.config/">
     <File Path=".config/dotnet-tools.json" />
   </Folder>
-  <Folder Name="/Solution Items/.github/">
-    <File Path=".github/dependabot.yml" />
-  </Folder>
   <Folder Name="/Solution Items/.github/workflows/">
     <File Path=".github/workflows/CI.yml" />
     <File Path=".github/workflows/Release.yml" />
