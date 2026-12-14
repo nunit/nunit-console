@@ -65,6 +65,19 @@ PackageDefinition NUnitEnginePackage = new NuGetPackage(
 //tests: EngineTests),
 
 // NUnit.ConsoleRunner uses a nuspec file to specify the bundled pluggable agents
+var olderAgentPackageTest = new PackageTest(1, "OlderNet80AgentCompatibility")
+{
+    Description = "Run the packaged Console with the .NET 8 agent built against Engine API beta.101",
+    Arguments = "testdata/net8.0/mock-assembly.dll",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v8.0"),
+    ExpectedOutput = new[]
+    {
+        Contains("SelectedAgentName: |Net80AgentLauncher|"),
+        Contains("SelectedAgentType: |LocalProcess|")
+    },
+    TestRunner = new OlderNet80AgentPackageTester()
+};
+
 PackageDefinition NUnitConsoleRunnerNuGetPackage = new NuGetPackage(
     id: "NUnit.ConsoleRunner",
     source: BuildSettings.NuGetDirectory + "runners/NUnit.ConsoleRunner.nuspec",
@@ -76,7 +89,7 @@ PackageDefinition NUnitConsoleRunnerNuGetPackage = new NuGetPackage(
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory
         + $"NUnit.ConsoleRunner.{BuildSettings.PackageVersion}/tools/nunit-console.exe"),
-    tests: StandardRunnerTests);
+    tests: StandardRunnerTests.Append(olderAgentPackageTest));
 
 // A dotnet tool can't have dependencies installed beside it, so NUnit.ConsoleRunner.NetCore
 // carries the bundled agents itself, each in a NUnit.Extension.* folder beside the runner.
@@ -224,6 +237,45 @@ public class ConsoleRunnerSelfTester : TestRunner, IPackageTestRunner
     {
         Console.WriteLine($"Running package test with arguments {arguments}");
         return base.RunPackageTest(_executablePath, new ProcessSettings() { Arguments = arguments, RedirectStandardOutput = redirectOutput });
+    }
+}
+
+/// <summary>
+/// Runs the packaged Console with a fixed older agent outside the layout
+/// containing the Console's normal agent dependencies.
+/// </summary>
+public class OlderNet80AgentPackageTester : TestRunner, IPackageTestRunner
+{
+    private const string AgentPackageId = "NUnit.Extension.Net80PluggableAgent";
+    private const string AgentVersion = "4.1.4";
+
+    public int RunPackageTest(string arguments, bool redirectOutput)
+    {
+        var layout = BuildSettings.NuGetResultDirectory + "NUnit.ConsoleRunner/OlderNet80AgentCompatibility/layout/";
+        var tools = layout + "console";
+        var packagedTools = BuildSettings.NuGetTestDirectory + $"NUnit.ConsoleRunner.{BuildSettings.PackageVersion}/tools";
+        Context.CopyDirectory(packagedTools, tools);
+        new PackageReference(AgentPackageId, AgentVersion).Install(layout);
+
+        var agentTools = layout + $"{AgentPackageId}.{AgentVersion}/tools";
+        var hostApi = System.Reflection.AssemblyName.GetAssemblyName(tools + "/NUnit.Engine.Api.dll");
+        foreach (var directory in new[] { "net462", "agent" })
+        {
+            var path = $"{agentTools}/{directory}/NUnit.Engine.Api.dll";
+            var agentApi = System.Reflection.AssemblyName.GetAssemblyName(path);
+            var productVersion = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductVersion;
+            if (agentApi.FullName != hostApi.FullName || hostApi.Version != new Version(4, 0, 0, 0) ||
+                !productVersion.StartsWith("4.0.0-beta.101+", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Unexpected Engine API identity in {path}.");
+        }
+
+        var executable = tools + "/nunit-console.exe";
+        var launcher = System.IO.Path.GetFullPath(agentTools + "/net462/nunit-agent-launcher-net80.dll");
+        if (base.RunPackageTest(executable, "--list-extensions", true) != 0 ||
+            Output is null || !Output.Contains("Path: " + launcher, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"The packaged Console did not discover the pinned launcher at {launcher}.");
+
+        return base.RunPackageTest(executable, arguments, redirectOutput);
     }
 }
 
