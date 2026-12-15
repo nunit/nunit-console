@@ -171,9 +171,14 @@ public class IsolatedDotNetToolPackage : DotNetToolPackage
     }
 }
 
+// The chocolatey console runner holds the same assemblies as the NuGet runner, whose
+// package tests already cover them. Its own tests cover only what is specific to it:
+// one run per bundled agent, the x86 path and an extension installed from Chocolatey.
+static readonly string[] ChocolateyRunnerTests = {
+    "Net462Test", "Net80Test", "Net90Test", "Net10Test", "Net11Test",
+    "Net462X86Test", "TeamCityListenerTest_Net462" };
+
 // The chocolatey console runner has to follow special chocolatey conventions.
-// Its package tests leave out those needing the V2 result writer, which has no
-// chocolatey package at the version we test.
 PackageDefinition NUnitConsoleRunnerChocolateyPackage = new ChocolateyPackage(
     id: "nunit-console-runner",
     description: RUNNER_DESCRIPTION,
@@ -191,7 +196,7 @@ PackageDefinition NUnitConsoleRunnerChocolateyPackage = new ChocolateyPackage(
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.ChocolateyTestDirectory
         + $"nunit-console-runner.{BuildSettings.PackageVersion}/tools/nunit-console.exe"),
-    tests: StandardRunnerTests.Where(test => !test.ExtensionsNeeded.Contains(KnownExtensions.NUnitV2ResultWriter)));
+    tests: StandardRunnerTests.Where(test => ChocolateyRunnerTests.Contains(test.Name)));
 
 // Add all packages to BuildSettings in order they should be build.
 // Dependencies must precede all the packages that depend on them.
