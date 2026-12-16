@@ -103,7 +103,9 @@ namespace NUnit.Engine
                 Services.Add(new ProjectService());
                 Services.Add(new RuntimeFrameworkService());
                 Services.Add(new LocalProcessAgentProvider());
-                Services.Add(new RemoteProcessAgentProvider());
+                // Removed temporarily as part of issue 1986
+                // Will re-instate in 4.1 release.
+                //Services.Add(new RemoteProcessAgentProvider());
                 Services.Add(new InProcessAgentProvider());
                 Services.Add(new TestAgentService());
                 Services.Add(new ResultService());

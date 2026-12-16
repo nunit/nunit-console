@@ -22,7 +22,7 @@ namespace NUnit.Engine.Integration
     /// Runs the provider server in a child process. No tests require production
     /// remote-provider integration, a remote machine, hardware, or private packages.
     /// </summary>
-    [NonParallelizable]
+    [NonParallelizable, Explicit("Not needed in CI until 4.1 release")]
     public sealed class TestAgentProviderServerTests : IntegrationTests
     {
         private string _directory = null!;
