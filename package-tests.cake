@@ -802,10 +802,16 @@ BothRunnerTests.Add(new PackageTest(1, "TestResultWriterTest_Net10")
 
 // TestProject.testproject lists mock-assembly for .NET 4.6.2 and 8.0 under a
 // Release and a Debug configuration. The loader writes a line when it loads it.
+// BuildSettings isn't initialized yet when this file runs, so the section is
+// taken from the command line, with the casing used in the file.
+var TestProjectConfiguration = new[] { "Release", "Debug" }.FirstOrDefault(config =>
+    string.Equals(config, CommandLineOptions.Configuration.Value, StringComparison.OrdinalIgnoreCase))
+    ?? CommandLineOptions.Configuration.Value;
+
 BothRunnerTests.Add(new PackageTest(1, "TestProjectLoaderTest")
 {
     Description = "Run a .testproject with mock-assembly built for .NET 4.6.2 and 8.0",
-    Arguments = "../../TestProject.testproject --config=Release",
+    Arguments = $"../../TestProject.testproject --config={TestProjectConfiguration}",
     ExpectedResult = new MockAssemblyExpectedResult(".NETFramework,Version=v4.6.2", ".NETCoreApp,Version=v8.0"),
     ExpectedOutput = new[] { Contains("TestProjectLoader: load TestProject.testproject", exactly: 1) },
     ExtensionsNeeded = new[] { KnownExtensions.TestProjectLoader }
