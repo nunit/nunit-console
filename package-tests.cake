@@ -713,6 +713,110 @@ BothRunnerTests.Add(new PackageTest(1, "TeamCityListenerTest_Net10")
     ExtensionsNeeded = new[] { KnownExtensions.TeamCityEventListener }
 });
 
+//////////////////////////////////////////////////////////////////////
+// TEST EXTENSIONS FROM NUNIT/NUNIT-TEST-EXTENSIONS
+//////////////////////////////////////////////////////////////////////
+
+// Each extension does something small that shows up in the console output.
+// Extensions stay installed for the later tests of the same package, so these
+// tests check only lines the test extensions write themselves.
+
+var AllTestExtensions = new[]
+{
+    KnownExtensions.TestEventListener,
+    KnownExtensions.TestResultWriter,
+    KnownExtensions.TestProjectLoader,
+    KnownExtensions.TestService
+};
+
+// The engine doesn't start service extensions yet, so for TestService
+// being listed is all there is to check.
+BothRunnerTests.Add(new PackageTest(1, "TestExtensionsListed")
+{
+    Description = "List Extensions shows the four test extensions",
+    Arguments = "--list-extensions",
+    ExpectedOutput = new[] {
+        Contains("Extension: NUnit.TestExtensions.", exactly: 4),
+        Contains("Extension: NUnit.TestExtensions.TestEventListener", exactly: 1),
+        Contains("Extension: NUnit.TestExtensions.TestResultWriter", exactly: 1),
+        Contains("Extension: NUnit.TestExtensions.TestProjectLoader", exactly: 1),
+        Contains("Extension: NUnit.TestExtensions.TestService", exactly: 1)
+    },
+    ExtensionsNeeded = AllTestExtensions
+});
+
+// TestEventListener is disabled by default and writes a line for each event.
+BothRunnerTests.Add(new PackageTest(1, "TestEventListenerTest_Net462")
+{
+    Description = "Run mock-assembly under .NET 4.6.2 with the test event listener enabled",
+    Arguments = "testdata/net462/mock-assembly.dll --enable NUnit.TestExtensions.TestEventListener",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETFramework,Version=v4.6.2"),
+    ExpectedOutput = new[] {
+        Contains("TestEventListener: start-run", exactly: 1),
+        Contains("TestEventListener: test-case", atleast: 1),
+        Contains("TestEventListener: test-run", exactly: 1)
+    },
+    ExtensionsNeeded = new[] { KnownExtensions.TestEventListener }
+});
+
+BothRunnerTests.Add(new PackageTest(1, "TestEventListenerTest_Net10")
+{
+    Description = "Run mock-assembly under .NET 10.0 with the test event listener enabled",
+    Arguments = "testdata/net10.0/mock-assembly.dll --enable NUnit.TestExtensions.TestEventListener",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v10.0"),
+    ExpectedOutput = new[] {
+        Contains("TestEventListener: start-run", exactly: 1),
+        Contains("TestEventListener: test-case", atleast: 1),
+        Contains("TestEventListener: test-run", exactly: 1)
+    },
+    ExtensionsNeeded = new[] { KnownExtensions.TestEventListener }
+});
+
+// Without --enable the listener stays silent.
+BothRunnerTests.Add(new PackageTest(1, "TestEventListenerDisabledByDefault")
+{
+    Description = "Run mock-assembly with the test event listener installed but not enabled",
+    Arguments = "testdata/net462/mock-assembly.dll",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETFramework,Version=v4.6.2"),
+    ExpectedOutput = new[] { DoesNotContain("TestEventListener:") },
+    ExtensionsNeeded = new[] { KnownExtensions.TestEventListener }
+});
+
+BothRunnerTests.Add(new PackageTest(1, "TestResultWriterTest_Net462")
+{
+    Description = "Run mock-assembly under .NET 4.6.2 and save a result with the test result writer",
+    Arguments = "testdata/net462/mock-assembly.dll --result=TestResult.xml --result=TestSummary.txt;format=test",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETFramework,Version=v4.6.2"),
+    ExpectedOutput = new[] { Contains("Results (test) saved as", exactly: 1) },
+    ExtensionsNeeded = new[] { KnownExtensions.TestResultWriter }
+});
+
+BothRunnerTests.Add(new PackageTest(1, "TestResultWriterTest_Net10")
+{
+    Description = "Run mock-assembly under .NET 10.0 and save a result with the test result writer",
+    Arguments = "testdata/net10.0/mock-assembly.dll --result=TestResult.xml --result=TestSummary.txt;format=test",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v10.0"),
+    ExpectedOutput = new[] { Contains("Results (test) saved as", exactly: 1) },
+    ExtensionsNeeded = new[] { KnownExtensions.TestResultWriter }
+});
+
+// TestProject.testproject lists mock-assembly for .NET 4.6.2 and 8.0 under a
+// Release and a Debug configuration. The loader writes a line when it loads it.
+// BuildSettings isn't initialized yet when this file runs, so the section is
+// taken from the command line, with the casing used in the file.
+var TestProjectConfiguration = new[] { "Release", "Debug" }.FirstOrDefault(config =>
+    string.Equals(config, CommandLineOptions.Configuration.Value, StringComparison.OrdinalIgnoreCase))
+    ?? CommandLineOptions.Configuration.Value;
+
+BothRunnerTests.Add(new PackageTest(1, "TestProjectLoaderTest")
+{
+    Description = "Run a .testproject with mock-assembly built for .NET 4.6.2 and 8.0",
+    Arguments = $"../../TestProject.testproject --config={TestProjectConfiguration}",
+    ExpectedResult = new MockAssemblyExpectedResult(".NETFramework,Version=v4.6.2", ".NETCoreApp,Version=v8.0"),
+    ExpectedOutput = new[] { Contains("TestProjectLoader: load TestProject.testproject", exactly: 1) },
+    ExtensionsNeeded = new[] { KnownExtensions.TestProjectLoader }
+});
+
 //// V2 Framework Driver Tests
 //StandardRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverTest")
 //{

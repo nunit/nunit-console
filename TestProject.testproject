@@ -1,0 +1,8 @@
+# Used by the TestProjectLoaderTest package test, with the test project loader
+# from nunit/nunit-test-extensions. Paths are relative to this file.
+[Release]
+bin/Release/testdata/net462/mock-assembly.dll
+bin/Release/testdata/net8.0/mock-assembly.dll
+[Debug]
+bin/Debug/testdata/net462/mock-assembly.dll
+bin/Debug/testdata/net8.0/mock-assembly.dll
