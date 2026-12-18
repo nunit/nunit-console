@@ -124,32 +124,37 @@ StandardRunnerTests.Add(new PackageTest(1, "Net462PlusNet462InProcessTest")
 });
 
 // Exploring in-process must discover every assembly. Each copy of mock-assembly lists FailingTest once.
+// mock-assembly contains BadFixture, which is not runnable, so exploring it returns INVALID_TEST_FIXTURE, as a run does.
 NetCoreRunnerTests.Add(new PackageTest(1, "Net10InProcessExploreTest")
 {
     Description = "Explore .NET 10.0 mock-assembly.dll using the in-process agent",
     Arguments = "testdata/net10.0/mock-assembly.dll --inprocess --explore",
-    ExpectedOutput = new[] { Contains("NUnit.TestData.Assemblies.MockTestFixture.FailingTest", exactly: 1) }
+    ExpectedOutput = new[] { Contains("NUnit.TestData.Assemblies.MockTestFixture.FailingTest", exactly: 1) },
+    ExpectedReturnCode = -4
 });
 
 NetCoreRunnerTests.Add(new PackageTest(1, "Net10PlusNet80InProcessExploreTest")
 {
     Description = "Explore .NET 10.0 and 8.0 mock-assembly.dll together using the in-process agent",
     Arguments = "testdata/net10.0/mock-assembly.dll testdata/net8.0/mock-assembly.dll --inprocess --explore",
-    ExpectedOutput = new[] { Contains("NUnit.TestData.Assemblies.MockTestFixture.FailingTest", exactly: 2) }
+    ExpectedOutput = new[] { Contains("NUnit.TestData.Assemblies.MockTestFixture.FailingTest", exactly: 2) },
+    ExpectedReturnCode = -4
 });
 
 StandardRunnerTests.Add(new PackageTest(1, "Net462InProcessExploreTest")
 {
     Description = "Explore .NET 4.6.2 mock-assembly.dll using the in-process agent",
     Arguments = "testdata/net462/mock-assembly.dll --inprocess --explore",
-    ExpectedOutput = new[] { Contains("NUnit.TestData.Assemblies.MockTestFixture.FailingTest", exactly: 1) }
+    ExpectedOutput = new[] { Contains("NUnit.TestData.Assemblies.MockTestFixture.FailingTest", exactly: 1) },
+    ExpectedReturnCode = -4
 });
 
 StandardRunnerTests.Add(new PackageTest(1, "Net462PlusNet462InProcessExploreTest")
 {
     Description = "Explore two copies of .NET 4.6.2 mock-assembly.dll together using the in-process agent",
     Arguments = "testdata/net462/mock-assembly.dll testdata/net462/mock-assembly.dll --inprocess --explore",
-    ExpectedOutput = new[] { Contains("NUnit.TestData.Assemblies.MockTestFixture.FailingTest", exactly: 2) }
+    ExpectedOutput = new[] { Contains("NUnit.TestData.Assemblies.MockTestFixture.FailingTest", exactly: 2) },
+    ExpectedReturnCode = -4
 });
 
 BothRunnerTests.Add(new PackageTest(1, "InProcessPlusX86IsNotAccepted")

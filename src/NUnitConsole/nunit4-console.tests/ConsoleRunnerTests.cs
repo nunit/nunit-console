@@ -53,6 +53,110 @@ namespace NUnit.ConsoleRunner
 
             Assert.That(ex, Has.Message.EqualTo("Required extension 'NUnit.Engine.Listeners.TeamCityEventListener' is not installed."));
         }
+
+        [Test]
+        public void ReportNotRunnableTests_AllRunnable_WritesNothingAndReturnsOK()
+        {
+            var result = ExploreResult(
+                "<test-suite type='TestFixture' fullname='A.Fixture' runstate='Runnable'>" +
+                "<test-case fullname='A.Fixture.Test1' runstate='Runnable'/>" +
+                "<test-case fullname='A.Fixture.Test2' runstate='Ignored'/>" +
+                "</test-suite>");
+            var writer = new StringWriter();
+
+            Assert.That(ConsoleRunner.ReportNotRunnableTests(result, writer), Is.EqualTo(ConsoleRunner.OK));
+            Assert.That(writer.ToString(), Is.Empty);
+        }
+
+        [Test]
+        public void ReportNotRunnableTests_TestCaseSourceThrew_ReportsReasonAndStackTrace()
+        {
+            var result = ExploreResult(
+                "<test-suite type='TestFixture' fullname='Repro.SourceCases' runstate='Runnable'>" +
+                "<test-case fullname='Repro.SourceCases.Control' runstate='Runnable'/>" +
+                "<test-case fullname='Repro.SourceCases.SourceCase' runstate='NotRunnable'><properties>" +
+                "<property name='_SKIPREASON' value='System.InvalidOperationException : Problem!'/>" +
+                "<property name='_PROVIDERSTACKTRACE' value='   at Repro.SourceCases.Source()&#13;&#10;   at Somewhere.Else()'/>" +
+                "</properties></test-case>" +
+                "</test-suite>");
+            var writer = new StringWriter();
+
+            Assert.That(ConsoleRunner.ReportNotRunnableTests(result, writer), Is.EqualTo(1));
+
+            var output = writer.ToString();
+            Assert.That(output, Does.Contain("Tests Not Runnable"));
+            Assert.That(output, Does.Contain("1) Repro.SourceCases.SourceCase"));
+            Assert.That(output, Does.Contain("System.InvalidOperationException : Problem!"));
+            Assert.That(output, Does.Contain("at Repro.SourceCases.Source()"));
+            Assert.That(output, Does.Contain("at Somewhere.Else()"));
+            Assert.That(output, Does.Not.Contain("Repro.SourceCases.Control"));
+        }
+
+        [Test]
+        public void ReportNotRunnableTests_ReturnsNumberOfNotRunnableTestCases()
+        {
+            var result = ExploreResult(
+                "<test-suite type='TestFixture' fullname='A.Fixture' runstate='Runnable'>" +
+                "<test-case fullname='A.Fixture.Bad1' runstate='NotRunnable'/>" +
+                "<test-suite type='ParameterizedMethod' fullname='A.Fixture.Bad2' runstate='NotRunnable'/>" +
+                "<test-case fullname='A.Fixture.Bad3' runstate='NotRunnable'/>" +
+                "</test-suite>");
+
+            Assert.That(ConsoleRunner.ReportNotRunnableTests(result, new StringWriter()), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ReportNotRunnableTests_NotRunnableFixture_ReportsFixtureOnlyAndReturnsInvalidTestFixture()
+        {
+            var result = ExploreResult(
+                "<test-suite type='TestFixture' fullname='A.BadFixture' runstate='NotRunnable'>" +
+                "<properties><property name='_SKIPREASON' value='No suitable constructor was found'/></properties>" +
+                "<test-case fullname='A.BadFixture.Test' runstate='NotRunnable'/>" +
+                "</test-suite>" +
+                "<test-suite type='TestFixture' fullname='A.Fixture' runstate='Runnable'>" +
+                "<test-case fullname='A.Fixture.Bad' runstate='NotRunnable'/>" +
+                "</test-suite>");
+            var writer = new StringWriter();
+
+            Assert.That(ConsoleRunner.ReportNotRunnableTests(result, writer), Is.EqualTo(ConsoleRunner.INVALID_TEST_FIXTURE));
+
+            var output = writer.ToString();
+            Assert.That(output, Does.Contain("1) A.BadFixture"));
+            Assert.That(output, Does.Contain("No suitable constructor was found"));
+            Assert.That(output, Does.Contain("2) A.Fixture.Bad"));
+            Assert.That(output, Does.Not.Contain("A.BadFixture.Test"));
+        }
+
+        [Test]
+        public void ReportNotRunnableTests_NotRunnableAssembly_ReturnsInvalidAssembly()
+        {
+            var result = ExploreResult(
+                "<test-suite type='Assembly' fullname='bad.dll' runstate='NotRunnable'/>",
+                wrapInAssembly: false);
+
+            Assert.That(ConsoleRunner.ReportNotRunnableTests(result, new StringWriter()), Is.EqualTo(ConsoleRunner.INVALID_ASSEMBLY));
+        }
+
+        [Test]
+        public void ReportNotRunnableTests_ManyNotRunnable_ReturnCodeIsCapped()
+        {
+            var cases = new System.Text.StringBuilder();
+            for (int i = 0; i < 150; i++)
+                cases.Append($"<test-case fullname='A.Fixture.Bad{i}' runstate='NotRunnable'/>");
+            var result = ExploreResult($"<test-suite type='TestFixture' fullname='A.Fixture' runstate='Runnable'>{cases}</test-suite>");
+
+            Assert.That(ConsoleRunner.ReportNotRunnableTests(result, new StringWriter()), Is.EqualTo(100));
+        }
+
+        private static XmlElement ExploreResult(string content, bool wrapInAssembly = true)
+        {
+            if (wrapInAssembly)
+                content = $"<test-suite type='Assembly' fullname='tests.dll' runstate='Runnable'>{content}</test-suite>";
+
+            var doc = new XmlDocument();
+            doc.LoadXml($"<test-run>{content}</test-run>");
+            return doc.DocumentElement!;
+        }
     }
 
     internal class FakeResultService : Service, IResultService

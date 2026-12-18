@@ -40,6 +40,9 @@ Various options have been removed or changed in some way.
 * The `--timeout` option has been changed to `--testCaseTimeout`.
 * Deprecated value `All` for the `--labels` option has been removed: 
 
+### Explore Reports Tests That Are Not Runnable
+`--explore` now lists on stderr the tests the framework marked as not runnable, such as test cases whose `TestCaseSource` threw, with the reason and any stack trace. It also returns the code a run of the same tests would return: the number of such tests, or `-4` (`INVALID_TEST_FIXTURE`) if a fixture is not runnable, or `-2` (`INVALID_ASSEMBLY`) if an assembly is not. Previously it always returned `0`. Stdout and any requested explore output files are unchanged.
+
 ### Bundled Extensions
 The following extensions are no longer bundled in the `NUnit.Console` package:
 * TeamCity extension (now managed separately by JetBrains).
