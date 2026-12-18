@@ -100,7 +100,7 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new IsolatedDotNetToolPa
     source: BuildSettings.SourceDirectory + "NUnitConsole/nunit4-netcore-console/nunit4-netcore-console.csproj",
     checks: new PackageCheck[]
     {
-        HasFiles("nunit.exe"),
+        HasFiles("nunit-netcore-console.exe"),
         HasDirectory(NETCORE_TOOL_DIR).WithFiles(
             "nunit-netcore-console.dll", "nunit-netcore-console.dll.config", "nunit-netcore-console.exe",
             "nunit-netcore-console.runtimeconfig.json", "DotnetToolSettings.xml",
@@ -109,7 +109,7 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new IsolatedDotNetToolPa
     }.Concat(KnownExtensions.BundledAgents.Select(agent =>
         HasDirectory($"{NETCORE_TOOL_DIR}/{agent.NuGetPackage.Id}/tools/agent").WithFile("nunit.agent.core.dll")))
     .ToArray(),
-    testRunner: new ConsoleRunnerSelfTester(IsolatedDotNetToolPackage.InstallDirectory + "nunit.exe"),
+    testRunner: new ConsoleRunnerSelfTester(IsolatedDotNetToolPackage.InstallDirectory + "nunit-netcore-console.exe"),
     tests: NetCoreRunnerTests);
 
 // The recipe installs the dotnet tool in the same folder as the NuGet packages and keeps
