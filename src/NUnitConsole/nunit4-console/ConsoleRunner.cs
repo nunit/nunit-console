@@ -192,10 +192,79 @@ namespace NUnit.ConsoleRunner
 
                 if (_options.ListResolutionStats)
                     DisplayResolutionStats(result);
+
+                // Report tests the framework could not build, such as test cases whose source threw.
+                // They go to stderr so that stdout remains a usable list of test cases.
+                if (_options.NoColor)
+                    return ReportNotRunnableTests(result, Console.Error);
+
+                using (new ColorConsole(ColorStyle.Error))
+                    return ReportNotRunnableTests(result, Console.Error);
+            }
+        }
+
+        /// <summary>
+        /// Writes the tests in an explore result that the framework marked NotRunnable, with their
+        /// reason and any stack trace, and returns the code a run of the same tests would return.
+        /// </summary>
+        internal static int ReportNotRunnableTests(XmlNode exploreResult, TextWriter writer)
+        {
+            var notRunnable = new List<XmlNode>();
+            CollectNotRunnable(exploreResult, notRunnable);
+
+            if (notRunnable.Count == 0)
+                return ConsoleRunner.OK;
+
+            writer.WriteLine();
+            writer.WriteLine("Tests Not Runnable");
+
+            int index = 0;
+            foreach (XmlNode node in notRunnable)
+            {
+                writer.WriteLine($"{INDENT4}{++index}) {node.GetAttribute("fullname") ?? node.GetAttribute("name")}");
+
+                var reason = GetProperty(node, "_SKIPREASON");
+                if (!string.IsNullOrEmpty(reason))
+                    writer.WriteLine(INDENT6 + reason);
+
+                var stackTrace = GetProperty(node, "_PROVIDERSTACKTRACE");
+                if (!string.IsNullOrEmpty(stackTrace))
+                    foreach (var line in stackTrace!.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                        writer.WriteLine(INDENT6 + line.TrimEnd());
             }
 
-            return ConsoleRunner.OK;
+            writer.WriteLine();
+
+            // Use the same codes as a run, where these tests are reported as invalid.
+            if (notRunnable.Any(n => IsSuiteOfType(n, "Assembly")))
+                return ConsoleRunner.INVALID_ASSEMBLY;
+
+            if (notRunnable.Any(n => IsSuiteOfType(n, "TestFixture", "ParameterizedFixture", "GenericFixture", "SetUpFixture")))
+                return ConsoleRunner.INVALID_TEST_FIXTURE;
+
+            return Math.Min(notRunnable.Count, MAXIMUM_RETURN_CODE_ALLOWED);
         }
+
+        // Collects the outermost NotRunnable nodes: the tests below one are not runnable either,
+        // and listing them separately would only repeat the same reason.
+        private static void CollectNotRunnable(XmlNode node, List<XmlNode> found)
+        {
+            if ((node.Name == "test-case" || node.Name == "test-suite") && node.GetAttribute("runstate") == "NotRunnable")
+            {
+                found.Add(node);
+                return;
+            }
+
+            foreach (XmlNode child in node.ChildNodes)
+                if (child.NodeType == XmlNodeType.Element)
+                    CollectNotRunnable(child, found);
+        }
+
+        private static bool IsSuiteOfType(XmlNode node, params string[] types) =>
+            node.Name == "test-suite" && types.Contains(node.GetAttribute("type"));
+
+        private static string? GetProperty(XmlNode node, string name) =>
+            node.SelectSingleNode($"properties/property[@name='{name}']")?.GetAttribute("value");
 
         private int RunTests(TestPackage package, TestFilter filter)
         {
