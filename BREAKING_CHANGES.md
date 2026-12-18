@@ -31,6 +31,8 @@ These changes affect anyone who runs tests using the console runner.
 ### Renamed Runner
 The console executable is now `nunit-console.exe` rather than `nunit3-console.exe`.
 
+The .NET runner, installed as a dotnet tool from `NUnit.ConsoleRunner.NetCore`, is now run as `nunit-netcore-console` rather than `NUnit`. If you installed the tool locally, use `dotnet nunit-netcore-console` instead of `dotnet NUnit`. If you installed it globally, use `nunit-netcore-console` instead of `NUnit`.
+
 ### Command-Line Options
 Various options have been removed or changed in some way. 
 
