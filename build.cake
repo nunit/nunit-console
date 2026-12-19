@@ -1,5 +1,5 @@
 // Load the recipe
-#load nuget:?package=NUnit.Cake.Recipe&version=2.0.0-beta.6
+#load nuget:?package=NUnit.Cake.Recipe&version=2.0.0-beta.7
 //Comment out above line and uncomment below for local tests of recipe changes
 //#load ../NUnit.Cake.Recipe/recipe/*.cake
 
@@ -195,7 +195,7 @@ PackageDefinition NUnitConsoleRunnerChocolateyPackage = new ChocolateyPackage(
         HasDependencies(KnownExtensions.BundledChocolateyAgents)
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.ChocolateyTestDirectory
-        + $"nunit-console-runner.{BuildSettings.PackageVersion}/tools/nunit-console.exe"),
+        + $"nunit-console-runner.{BuildSettings.ChocolateyPackageVersion}/tools/nunit-console.exe"),
     tests: StandardRunnerTests.Where(test => ChocolateyRunnerTests.Contains(test.Name)));
 
 // Add all packages to BuildSettings in order they should be build.
