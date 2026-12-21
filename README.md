@@ -2,7 +2,7 @@
 
 The NUnit Console Runner and Engine are used for executing NUnit tests with a wide variety of options. Version 4, the next major release, is currently in beta, with many new features. The primary package, `NUnit.ConsoleRunner`, contains the Console Runner and the NUnit Engine, which is used to execute tests. The following table shows the latest NuGet releases, including pre-releases for the Console Runner, Engine, and all support packages and agents. Packages on NuGet are also on Myget, but MyGet includes additonal intermediate releases used in the development process.
 
-<div style="position: absolute; left: 40em; max-width: 30em; border: 2px solid black">
+<div style="position: absolute; left: 50em; max-width: 30em; border: 2px solid black">
     <p style="font-weight: bold; text-align: center; background-color: #e0e0e0; border-bottom: 2px solid black; padding: 8px">Note to V4 Developerment Team</p>
     <p style="text-wrap: wrap; padding: 0 8px;">The values in the table show the latest versions of each package.</p>
     <p style="text-wrap: wrap; padding: 0 8px;">Depending on the particular package, we may wish to use the latest stable verson, the latest nuget pre-release or the latest myget pre-release.</p>
@@ -12,15 +12,22 @@ The NUnit Console Runner and Engine are used for executing NUnit tests with a wi
 |  | Latest Versions |  |
 | ---: | --- | --- |
 | ![Static Badge](https://img.shields.io/badge/NUnit%20Cake%20Recipe%20(build%20script)--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Cake.Recipe.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Cake.Recipe?label=myget)
-| ![Static Badge](https://img.shields.io/badge/Console,%20Common%20and%20Engine--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.ConsoleRunner.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.ConsoleRunner?label=myget)
+| ![Static Badge](https://img.shields.io/badge/Console%20and%20Engine--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.ConsoleRunner.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.ConsoleRunner?label=myget)|
+|    | ![Choco Version](https://img.shields.io/chocolatey/v/nunit-console-runner?label=choco) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/nunit-console-runner?label=myget)
+![Static Badge](https://img.shields.io/badge/NUnit%20Common--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Common.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Common?label=myget)
 | ![Static Badge](https://img.shields.io/badge/Engine%20API--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Engine.Api.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Engine.Api?label=myget)
 | ![Static Badge](https://img.shields.io/badge/Extensibility%20and%20Extensibility%20API--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extensibility.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extensibility?label=myget)
 | ![Static Badge](https://img.shields.io/badge/Agent%20Core--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Agent.Core.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Agent.Core?label=myget)
 | ![Static Badge](https://img.shields.io/badge/.NET%204.6.2%20Agent--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extension.Net462PluggableAgent.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extension.Net462PluggableAgent?label=myget)
+|    | ![Choco Version](https://img.shields.io/chocolatey/v/nunit-console-runner?label=choco) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/nunit-console-runner?label=myget)
 | ![Static Badge](https://img.shields.io/badge/.NET%208.0%20Agent--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extension.Net80PluggableAgent.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extension.Net80PluggableAgent?label=myget)
+|    | ![Choco Version](https://img.shields.io/chocolatey/v/nunit-extension-net80-pluggable-agent?label=choco) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/nunit-extension-net80-pluggable-agent?label=myget)
 | ![Static Badge](https://img.shields.io/badge/.NET%209.0%20Agent--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extension.Net90PluggableAgent.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extension.Net90PluggableAgent?label=myget)
+|    | ![Choco Version](https://img.shields.io/chocolatey/v/nunit-extension-net90-pluggable-agent?label=choco) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/nunit-extension-net90-pluggable-agent?label=myget)
 | ![Static Badge](https://img.shields.io/badge/.NET%2010.0%20Agent--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extension.Net10PluggableAgent.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extension.Net10PluggableAgent?label=myget)
+|    | ![Choco Version](https://img.shields.io/chocolatey/v/nunit-extension-net10-pluggable-agent?label=choco) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/nunit-extension-net10-pluggable-agent?label=myget)
 | ![Static Badge](https://img.shields.io/badge/.NET%2011.0%20Agent--black?labelColor=black&color=black) | ![NuGet Version](https://img.shields.io/nuget/vpre/NUnit.Extension.Net11PluggableAgent.svg) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/NUnit.Extension.Net11PluggableAgent?label=myget)
+|    | ![Choco Version](https://img.shields.io/chocolatey/v/nunit-extension-net11-pluggable-agent?label=choco) | ![MyGet Version](https://img.shields.io/myget/nunit/vpre/nunit-extension-net11-pluggable-agent?label=myget)
 
 ## Table of Contents
 
