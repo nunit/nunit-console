@@ -184,10 +184,11 @@ public class IsolatedDotNetToolPackage : DotNetToolPackage
 
 // The chocolatey console runner holds the same assemblies as the NuGet runner, whose
 // package tests already cover them. Its own tests cover only what is specific to it:
-// one run per bundled agent, the x86 path and an extension installed from Chocolatey.
+// one run per bundled agent, the x86 path, an extension installed from Chocolatey and a
+// framework driver installed from Chocolatey, which the agent must find by its package prefix.
 static readonly string[] ChocolateyRunnerTests = {
     "Net462Test", "Net80Test", "Net90Test", "Net10Test", "Net11Test",
-    "Net462X86Test", "TeamCityListenerTest_Net462" };
+    "Net462X86Test", "TeamCityListenerTest_Net462", "V2FrameworkDriverTest" };
 
 // The chocolatey console runner has to follow special chocolatey conventions.
 PackageDefinition NUnitConsoleRunnerChocolateyPackage = new ChocolateyPackage(

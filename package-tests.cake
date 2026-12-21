@@ -822,40 +822,49 @@ BothRunnerTests.Add(new PackageTest(1, "TestProjectLoaderTest")
     ExtensionsNeeded = new[] { KnownExtensions.TestProjectLoader }
 });
 
-//// V2 Framework Driver Tests
-//StandardRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverTest")
-//{
-//    Description = "Run mock-assembly-v2 using the V2 Driver in process",
-//    Arguments = "v2-tests/net462/mock-assembly-v2.dll",
-//    ExpectedResult = new ExpectedResult("Failed")
-//    {
-//        Total = 28,
-//        Passed = 18,
-//        Failed = 5,
-//        Warnings = 0,
-//        Inconclusive = 1,
-//        Skipped = 4,
-//        Assemblies = new ExpectedAssemblyResult[] { new ExpectedAssemblyResult("mock-assembly-v2.dll", ".NETFramework,Version=v4.6.2") }
-//    },
-//    ExtensionsNeeded = new[] { Extensions.NUnitV2Driver }
-//});
+//////////////////////////////////////////////////////////////////////
+// NUNIT V2 FRAMEWORK DRIVER
+//////////////////////////////////////////////////////////////////////
 
-//StandardRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverTest")
-//{
-//    Description = "Run mock-assembly-v2 using the V2 Driver out of process",
-//    Arguments = "v2-tests/net462/mock-assembly-v2.dll --list-extensions",
-//    ExpectedResult = new ExpectedResult("Failed")
-//    {
-//        Total = 28,
-//        Passed = 18,
-//        Failed = 5,
-//        Warnings = 0,
-//        Inconclusive = 1,
-//        Skipped = 4,
-//        Assemblies = new ExpectedAssemblyResult[] { new ExpectedAssemblyResult("mock-assembly-v2.dll", ".NETFramework,Version=v4.6.2") }
-//    },
-//    ExtensionsNeeded = new[] { Extensions.NUnitV2Driver }
-//});
+// The V2 driver is a .NET Framework extension, hosted by the agent that runs the tests.
+static ExpectedResult MockAssemblyV2ExpectedResult(string agent = null) => new ExpectedResult("Failed")
+{
+    Total = 28,
+    Passed = 18,
+    Failed = 5,
+    Warnings = 0,
+    Inconclusive = 1,
+    Skipped = 4,
+    Assemblies = new[] { new ExpectedAssemblyResult("mock-assembly-v2.dll", ".NETFramework,Version=v4.6.2", agent) }
+};
+
+StandardRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverInProcessTest")
+{
+    Description = "Run mock-assembly-v2 using the V2 driver in process",
+    Arguments = "testdata/nunit2.6.4/net462/mock-assembly-v2.dll --inprocess",
+    ExpectedResult = MockAssemblyV2ExpectedResult("InProcessAgent"),
+    ExtensionsNeeded = new[] { KnownExtensions.NUnitV2Driver }
+});
+
+BothRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverTest")
+{
+    Description = "Run mock-assembly-v2 using the V2 driver in a .NET Framework agent",
+    Arguments = "testdata/nunit2.6.4/net462/mock-assembly-v2.dll",
+    ExpectedResult = MockAssemblyV2ExpectedResult(),
+    ExtensionsNeeded = new[] { KnownExtensions.NUnitV2Driver }
+});
+
+// Only the .NET Framework runner lists the driver, since the engine lists only
+// extensions that its own runtime can load.
+StandardRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverIsListed")
+{
+    Description = "List the V2 driver as an extension hosted by agents",
+    Arguments = "--list-extensions",
+    ExpectedOutput = new[] {
+        Contains("Extension Point: /NUnit/Agent/FrameworkDrivers", exactly: 1),
+        Contains("Extension: NUnit.Engine.Drivers.NUnit2DriverFactory", exactly: 1) },
+    ExtensionsNeeded = new[] { KnownExtensions.NUnitV2Driver }
+});
 
 //////////////////////////////////////////////////////////////////////
 // SPECIAL CASES

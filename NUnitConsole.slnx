@@ -83,6 +83,7 @@
     <Project Path="src/TestData/WpfApp/WpfApp.csproj" />
   </Folder>
   <Folder Name="/TestData/OlderNUnit/">
+    <Project Path="src/TestData/mock-assembly-v2/mock-assembly-v2.csproj" />
     <Project Path="src/TestData/NUnit3.0.1/NUnit3.0.1.csproj" />
     <Project Path="src/TestData/NUnit3.0/NUnit3.0.csproj" />
     <Project Path="src/TestData/NUnit3.10/NUnit3.10.csproj" />
