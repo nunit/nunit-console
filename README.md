@@ -48,6 +48,33 @@ The Console/Engine are available in various packages:
 
 Development builds of all packages are available from our MyGet feed at https://www.myget.org/feed/Packages/nunit
 
+### .NET 10 Console Runner
+
+The .NET 10 console requires the .NET 10 runtime (or SDK) and can be installed as a
+dotnet tool or extracted as a framework-dependent executable. Both installations use
+the command `nunit-netcore-console`, accept the same options and include the same agents.
+
+To install the dotnet tool:
+
+```sh
+dotnet tool install --global NUnit.ConsoleRunner.NetCore
+nunit-netcore-console --version
+```
+
+Alternatively, download `NUnit.ConsoleRunner.NetCore.<version>.zip` from the Console
+[releases](https://github.com/nunit/nunit-console/releases), extract it to a directory
+of your choice, and keep the extracted files and agent directories together.
+
+- Windows: run `nunit-netcore-console.exe` or add the extracted directory to PATH.
+- Linux and macOS: add the extracted `launchers` directory to PATH. If the extraction
+  utility did not retain the executable permission, run
+  `chmod +x launchers/nunit-netcore-console` in the extracted directory.
+
+The portable DLL can also be started with `dotnet nunit-netcore-console.dll`.
+The Windows Chocolatey package is `nunit-console-runner-netcore`; it installs the
+agents as dependencies and also requires .NET 10. Tests targeting .NET Framework
+require Windows. Each test assembly may additionally require its own installed runtime.
+
 ## Documentation
 
 Documentation for all NUnit projects are available at [https://docs.nunit.org/](https://docs.nunit.org/).

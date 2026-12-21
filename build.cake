@@ -7,6 +7,7 @@
 #load package-tests.cake
 #load KnownExtensions.cake
 #load test-suites.cake
+#load portable-console.cake
 
 var testSuiteRunner = new TestSuiteRunner();
 
@@ -95,7 +96,7 @@ PackageDefinition NUnitConsoleRunnerNuGetPackage = new NuGetPackage(
 // carries the bundled agents itself, each in a NUnit.Extension.* folder beside the runner.
 const string NETCORE_TOOL_DIR = ".store/nunit.consolerunner.netcore/**/tools/net10.0/any";
 
-PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new IsolatedDotNetToolPackage(
+var NUnitConsoleRunnerDotNetToolPackage = new IsolatedDotNetToolPackage(
     id: "NUnit.ConsoleRunner.NetCore",
     source: BuildSettings.SourceDirectory + "NUnitConsole/nunit4-netcore-console/nunit4-netcore-console.csproj",
     checks: new PackageCheck[]
@@ -105,12 +106,19 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new IsolatedDotNetToolPa
             "nunit-netcore-console.dll", "nunit-netcore-console.dll.config", "nunit-netcore-console.exe",
             "nunit-netcore-console.runtimeconfig.json", "DotnetToolSettings.xml",
             "NUnit.Common.dll", "NUnit.Engine.Api.dll", "nunit.engine.dll",
-            "NUnit.Extensibility.Api.dll", "NUnit.Extensibility.dll", "TestCentric.Metadata.dll")
+            "NUnit.Extensibility.Api.dll", "NUnit.Extensibility.dll", "TestCentric.Metadata.dll"),
+        HasDirectory(NETCORE_TOOL_DIR + "/launchers").WithFiles("nunit-netcore-console", "nunit-netcore-console.cmd")
     }.Concat(KnownExtensions.BundledAgents.Select(agent =>
         HasDirectory($"{NETCORE_TOOL_DIR}/{agent.NuGetPackage.Id}/tools/agent").WithFile("nunit.agent.core.dll")))
     .ToArray(),
     testRunner: new ConsoleRunnerSelfTester(IsolatedDotNetToolPackage.InstallDirectory + "nunit-netcore-console.exe"),
-    tests: NetCoreRunnerTests);
+    tests: NetCoreRunnerTests.Append(new PackageTest(1, "PortableNet10Test")
+    {
+        Description = "Run the extracted framework-dependent console with its bundled .NET 10 agent",
+        Arguments = "testdata/net10.0/mock-assembly.dll",
+        ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v10.0"),
+        TestRunner = new PortableConsoleTester()
+    }));
 
 // The recipe installs the dotnet tool in the same folder as the NuGet packages and keeps
 // the agents installed there as dependencies of NUnit.ConsoleRunner. The engine searches
@@ -125,6 +133,7 @@ PackageDefinition NUnitConsoleRunnerDotNetToolPackage = new IsolatedDotNetToolPa
 // so builds in different checkouts or worktrees don't share it.
 public class IsolatedDotNetToolPackage : DotNetToolPackage
 {
+    private bool _built;
     // Longest path of an installed exe before we warn. Windows refuses to start an exe
     // whose path reaches 260 characters, and a .NET Framework exe also needs its
     // .exe.config (7 more characters) to stay under that. Other files aren't affected.
@@ -151,6 +160,16 @@ public class IsolatedDotNetToolPackage : DotNetToolPackage
 
     public override string PackageInstallDirectory => InstallDirectory;
     public override string ExtensionInstallDirectory => InstallDirectory;
+
+    public override void BuildPackage()
+    {
+        if (_built)
+            return;
+
+        base.BuildPackage();
+        PortableConsole.CreateArchive(PackageFilePath.ToString());
+        _built = true;
+    }
 
     public override void InstallPackage()
     {
@@ -198,6 +217,13 @@ PackageDefinition NUnitConsoleRunnerChocolateyPackage = new ChocolateyPackage(
         + $"nunit-console-runner.{BuildSettings.ChocolateyPackageVersion}/tools/nunit-console.exe"),
     tests: StandardRunnerTests.Where(test => ChocolateyRunnerTests.Contains(test.Name)));
 
+PackageDefinition NUnitNetCoreConsoleRunnerChocolateyPackage = new NetCoreChocolateyPackage(
+    NUnitConsoleRunnerDotNetToolPackage,
+    description: RUNNER_DESCRIPTION,
+    testRunner: new ConsoleRunnerSelfTester(BuildSettings.ChocolateyTestDirectory
+        + $"nunit-console-runner-netcore.{BuildSettings.ChocolateyPackageVersion}/tools/nunit-netcore-console.exe"),
+    tests: NetCoreRunnerTests.Where(test => ChocolateyRunnerTests.Contains(test.Name)));
+
 // Add all packages to BuildSettings in order they should be build.
 // Dependencies must precede all the packages that depend on them.
 BuildSettings.Packages.AddRange(new PackageDefinition[] {
@@ -213,7 +239,10 @@ BuildSettings.Packages.AddRange(new PackageDefinition[] {
 // built, tested and pushed to MyGet in all others. Remove this condition once the
 // agents are on the community feed.
 if (!BuildSettings.IsPublishToChocolateyEnabled)
+{
     BuildSettings.Packages.Add(NUnitConsoleRunnerChocolateyPackage);
+    BuildSettings.Packages.Add(NUnitNetCoreConsoleRunnerChocolateyPackage);
+}
 
 Task("BuildPackages")
     .Description("Just build packages, without installing or running package tests")

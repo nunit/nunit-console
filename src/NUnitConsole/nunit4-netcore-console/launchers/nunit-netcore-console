@@ -1,0 +1,5 @@
+#!/bin/sh
+# Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
+exec dotnet "$script_dir/../nunit-netcore-console.dll" "$@"
