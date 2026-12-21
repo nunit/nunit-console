@@ -37,6 +37,15 @@ namespace NUnit.Engine.Services
         }
 
         [Test]
+        public void EngineDoesNotDeclareAFrameworkDriverPoint()
+        {
+            // Framework drivers are hosted by agents, which declare their own extension point.
+            _service.StartService();
+
+            Assert.That(_service.ExtensionPoints.Select(ep => ep.Path), Does.Not.Contain("/NUnit/Engine/FrameworkDrivers"));
+        }
+
+        [Test]
         public void DirectoriesSetBeforeStartAreRecorded()
         {
             _service.SetExtensionDirectories(new[] { _tempDir });

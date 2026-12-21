@@ -106,6 +106,9 @@ namespace NUnit.ConsoleRunner
             foreach (string typeName in options.DisableExtensions)
                 if (IsExtensionInstalled(typeName))
                     DisableExtension(typeName);
+
+            // The list is a snapshot, so list again to show what was enabled or disabled.
+            _extensionList = null;
         }
 
         private static bool RunningUnderTeamCity =>
@@ -113,12 +116,18 @@ namespace NUnit.ConsoleRunner
 
         private bool IsExtensionInstalled(string typeName)
         {
-            foreach (var node in _extensionService.Extensions)
+            foreach (var node in ExtensionList.Extensions)
                 if (node.TypeName == typeName)
                     return true;
 
             return false;
         }
+
+        // The extensions the console lists, including those hosted by agents.
+        // Building it reads an agent's assembly, so it is built only when needed.
+        private ExtensionListing ExtensionList => _extensionList ??= new ExtensionListing(_extensionService);
+
+        private ExtensionListing? _extensionList;
 
         private void EnableExtension(string name) => _extensionService.EnableExtension(name, true);
 
@@ -448,15 +457,14 @@ namespace NUnit.ConsoleRunner
 
             _outWriter.WriteLine(ColorStyle.SectionHeader, "Installed Extensions");
 
-            if (_extensionService.ExtensionPoints is not null)
-                foreach (var ep in _extensionService.ExtensionPoints)
-                {
-                    _outWriter.WriteLabelLine(INDENT4 + "Extension Point: ", ep.Path);
-                    foreach (var node in ep.Extensions)
-                        DisplayExtension(node);
-                }
+            foreach (var ep in ExtensionList.ExtensionPoints)
+            {
+                _outWriter.WriteLabelLine(INDENT4 + "Extension Point: ", ep.Path);
+                foreach (var node in ep.Extensions)
+                    DisplayExtension(node);
+            }
 
-            var unknownExtensions = _extensionService.Extensions.Where(n => n.Status == ExtensionInfoStatus.Unknown).ToList();
+            var unknownExtensions = ExtensionList.Extensions.Where(n => n.Status == ExtensionInfoStatus.Unknown).ToList();
             if (unknownExtensions.Count > 0)
             {
                 _outWriter.WriteLine();

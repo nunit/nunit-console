@@ -42,7 +42,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\nunit4-console\AgentCoreLocator.cs" Link="AgentCoreLocator.cs" />
     <Compile Include="..\nunit4-console\ConsoleOptions.cs" Link="ConsoleOptions.cs" />
+    <Compile Include="..\nunit4-console\ExtensionListing.cs" Link="ExtensionListing.cs" />
+    <Compile Include="..\..\NUnitEngine\nunit.engine\Services\ExtensionInfoConverter.cs" Link="ExtensionInfoConverter.cs" />
     <Compile Include="..\nunit4-console\ConsoleRunner.cs" Link="ConsoleRunner.cs" />
     <Compile Include="..\nunit4-console\FileSystem.cs" Link="FileSystem.cs" />
     <Compile Include="..\nunit4-console\Options\OptionParser.cs" Link="Options\OptionParser.cs" />
