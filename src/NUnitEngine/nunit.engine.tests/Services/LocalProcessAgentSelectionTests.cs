@@ -36,5 +36,22 @@ namespace NUnit.Engine.Services
 
             Assert.That(LocalProcessAgentProvider.CanCreateAgent(node, package), Is.EqualTo(expected));
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FrameworkLauncherRequiresWindows(bool runtimeResolved)
+        {
+            var package = new TestPackage("test-assembly.dll").SubPackages[0];
+            package.AddSetting(SettingDefinitions.ImageTargetFrameworkName.WithValue(".NETFramework,Version=v4.6.2"), false);
+            if (runtimeResolved)
+                package.AddSetting(SettingDefinitions.TargetFrameworkName.WithValue(".NETFramework,Version=v4.6.2"), false);
+
+            using var assembly = new ExtensionAssembly(typeof(LocalProcessAgentSelectionTests).Assembly.Location, false);
+            var type = assembly.Assembly.MainModule.Types.Single(value => value.FullName == typeof(LocalProcessAgentSelectionTests).FullName);
+            var node = new ExtensionNode(assembly, type);
+            node.AddProperty("TargetFramework", ".NETFramework,Version=v4.6.2");
+
+            Assert.That(LocalProcessAgentProvider.CanCreateAgent(node, package), Is.EqualTo(Platform.IsWindows));
+        }
     }
 }
