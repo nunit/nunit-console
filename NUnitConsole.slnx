@@ -18,8 +18,7 @@
     <File Path=".editorconfig" />
     <File Path=".gitattributes" />
     <File Path=".gitignore" />
-    <File Path="appveyor.yml" />
-    <File Path="azure-pipelines.yml" />
+    <File Path="AGENTS.md" />
     <File Path="BREAKING_CHANGES.md" />
     <File Path="build.cake" />
     <File Path="build.ps1" />
@@ -37,10 +36,10 @@
     <File Path="NOTICES.txt" />
     <File Path="NuGet.config" />
     <File Path="nunit.ico" />
-    <File Path="NUnitEngineAndAgents.md" />
     <File Path="nunit_256.png" />
     <File Path="package-tests.cake" />
     <File Path="README.md" />
+    <File Path="RELEASING.md" />
     <File Path="src/Directory.Build.props" />
     <File Path="src/Nullable.props" />
     <File Path="src/StyleCop.Analyzers.globalconfig" />
@@ -57,7 +56,6 @@
     <File Path="choco/nunit-agent-x86.exe.ignore" />
     <File Path="choco/nunit-agent.exe.ignore" />
     <File Path="choco/nunit-console-runner.nuspec" />
-    <File Path="choco/nunit.choco.addins" />
     <File Path="choco/VERIFICATION.txt" />
   </Folder>
   <Folder Name="/Solution Items/choco/deprecated/">
