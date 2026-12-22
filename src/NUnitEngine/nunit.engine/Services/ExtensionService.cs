@@ -62,17 +62,34 @@ namespace NUnit.Engine.Services
 
         internal IReadOnlyList<string> ExtensionDirectories => _extensionDirectories.AsReadOnly();
 
+        // Package settings that pass the extension directories and the requests to
+        // enable or disable extensions to agents, which find their own extensions.
+        // NUnit.Agent.Core has its own copy of these names.
+        internal const string EXTENSION_DIRECTORIES_SETTING = "ExtensionDirectories";
+        internal const string ENABLED_EXTENSIONS_SETTING = "EnabledExtensions";
+        internal const string DISABLED_EXTENSIONS_SETTING = "DisabledExtensions";
+
+        // Every request to enable or disable an extension, including those for
+        // extensions the engine doesn't host. Only the last request for each is kept.
+        private readonly List<string> _enabledExtensions = new List<string>();
+        private readonly List<string> _disabledExtensions = new List<string>();
+
+        internal IReadOnlyList<string> EnabledExtensions => _enabledExtensions.AsReadOnly();
+
+        internal IReadOnlyList<string> DisabledExtensions => _disabledExtensions.AsReadOnly();
+
         /// <summary>
         /// Sets the additional directories to search. TestEngine calls this before
         /// starting services. All extensions are found and installed at start, so
-        /// directories can't be set afterwards.
+        /// directories can't be set afterwards. Relative directories are recorded
+        /// as absolute, since agents don't share the engine's current directory.
         /// </summary>
         internal void SetExtensionDirectories(IEnumerable<string> directories)
         {
             CheckNotStarted();
 
             _extensionDirectories.Clear();
-            _extensionDirectories.AddRange(directories);
+            _extensionDirectories.AddRange(directories.Select(Path.GetFullPath));
         }
 
         private void CheckNotStarted()
@@ -111,15 +128,20 @@ namespace NUnit.Engine.Services
         {
             CheckNotStarted();
 
-            _extensionDirectories.Add(initialDirectory);
+            _extensionDirectories.Add(Path.GetFullPath(initialDirectory));
         }
 
         /// <summary>
-        /// Enable or disable an extension
+        /// Enable or disable an extension. The request is also recorded for agents,
+        /// which host extensions the engine doesn't, such as framework drivers.
         /// </summary>
         public void EnableExtension(string typeName, bool enabled)
         {
             _extensionManager.EnableExtension(typeName, enabled);
+
+            _enabledExtensions.Remove(typeName);
+            _disabledExtensions.Remove(typeName);
+            (enabled ? _enabledExtensions : _disabledExtensions).Add(typeName);
         }
 
         /// <summary>

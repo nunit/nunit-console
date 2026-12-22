@@ -1,5 +1,6 @@
 // Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -39,20 +40,30 @@ namespace NUnit.ConsoleRunner
 
         private IExtensionService _engineService = null!;
 
-        [OneTimeSetUp]
-        public void CreateFakeExtensionPackage()
+        private string _extensionDirectory = null!;
+
+        [SetUp]
+        public void CreateFakeExtensions()
         {
             Assert.That(FAKES_PATH, Does.Exist, "Fake extensions not found");
 
+            // The package the search from the engine finds
             var tools = Path.Combine(FAKE_PACKAGE, "tools");
             Directory.CreateDirectory(tools);
             File.WriteAllText(Path.Combine(tools, "fake-agent-driver.addins"), FAKES_PATH);
+
+            // A directory that is searched only when it's named as an extension directory
+            _extensionDirectory = Path.Combine(Path.GetTempPath(), "nunit-extension-listing-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_extensionDirectory);
+            File.WriteAllText(Path.Combine(_extensionDirectory, "fake-agent-driver.addins"), FAKES_PATH);
         }
 
-        [OneTimeTearDown]
-        public void RemoveFakeExtensionPackage()
+        [TearDown]
+        public void RemoveFakeExtensions()
         {
-            Directory.Delete(FAKE_PACKAGE, true);
+            if (Directory.Exists(FAKE_PACKAGE))
+                Directory.Delete(FAKE_PACKAGE, true);
+            Directory.Delete(_extensionDirectory, true);
         }
 
         [SetUp]
@@ -104,6 +115,38 @@ namespace NUnit.ConsoleRunner
             var listed = ListWithAgentCore().Extensions.Single(e => e.TypeName == FAKE_DRIVER);
 
             Assert.That(listed.Status, Is.EqualTo(ExtensionInfoStatus.Unloaded));
+        }
+
+        [Test]
+        public void DriverInAnExtensionDirectoryIsListedUnderTheAgentPoint()
+        {
+            Directory.Delete(FAKE_PACKAGE, true);
+
+            var listing = new ExtensionListing(_engineService, TEST_ASSEMBLY_PATH, extensionDirectories: new[] { _extensionDirectory });
+
+            var listed = listing.Extensions.Where(e => e.TypeName == FAKE_DRIVER).ToList();
+            Assert.That(listed, Has.Count.EqualTo(1));
+            Assert.That(listed[0].Path, Is.EqualTo(AGENT_DRIVER_POINT));
+        }
+
+        [Test]
+        public void DisabledDriverIsListedAsDisabled()
+        {
+            var listing = new ExtensionListing(_engineService, TEST_ASSEMBLY_PATH, disabledExtensions: new[] { FAKE_DRIVER });
+
+            var listed = listing.Extensions.Single(e => e.TypeName == FAKE_DRIVER);
+            Assert.That(listed.Enabled, Is.False);
+        }
+
+        [Test]
+        public void DisablingWinsOverEnabling()
+        {
+            // The console applies --enable before --disable, as the agent does.
+            var listing = new ExtensionListing(
+                _engineService, TEST_ASSEMBLY_PATH, enabledExtensions: new[] { FAKE_DRIVER }, disabledExtensions: new[] { FAKE_DRIVER });
+
+            var listed = listing.Extensions.Single(e => e.TypeName == FAKE_DRIVER);
+            Assert.That(listed.Enabled, Is.False);
         }
 
         [Test]

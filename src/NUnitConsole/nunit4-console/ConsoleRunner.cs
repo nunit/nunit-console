@@ -125,13 +125,27 @@ namespace NUnit.ConsoleRunner
 
         // The extensions the console lists, including those hosted by agents.
         // Building it reads an agent's assembly, so it is built only when needed.
-        private ExtensionListing ExtensionList => _extensionList ??= new ExtensionListing(_extensionService);
+        private ExtensionListing ExtensionList => _extensionList ??=
+            new ExtensionListing(_extensionService, _engine.ExtensionDirectories, _enabledExtensions, _disabledExtensions);
 
         private ExtensionListing? _extensionList;
 
-        private void EnableExtension(string name) => _extensionService.EnableExtension(name, true);
+        // The requests made to the engine, which passes them to agents. The
+        // listing applies them in the same way to the extensions agents host.
+        private readonly List<string> _enabledExtensions = new List<string>();
+        private readonly List<string> _disabledExtensions = new List<string>();
 
-        private void DisableExtension(string name) => _extensionService.EnableExtension(name, false);
+        private void EnableExtension(string name)
+        {
+            _extensionService.EnableExtension(name, true);
+            _enabledExtensions.Add(name);
+        }
+
+        private void DisableExtension(string name)
+        {
+            _extensionService.EnableExtension(name, false);
+            _disabledExtensions.Add(name);
+        }
 
         /// <summary>
         /// Executes tests according to the provided command-line options.

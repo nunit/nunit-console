@@ -48,10 +48,19 @@ namespace NUnit.ConsoleRunner
         /// <summary>
         /// List the engine's extensions and those hosted by agents, using the
         /// nunit.agent.core.dll of an installed agent the console's runtime can load.
+        /// Agents get the same extension directories and requests to enable or
+        /// disable extensions from the engine, so the listing uses them too.
         /// </summary>
         /// <param name="engineService">The engine's extension service</param>
-        public ExtensionListing(IExtensionService engineService)
-            : this(engineService, FindAgentCore(engineService))
+        /// <param name="extensionDirectories">The engine's extension directories</param>
+        /// <param name="enabledExtensions">Extensions the user asked to enable</param>
+        /// <param name="disabledExtensions">Extensions the user asked to disable</param>
+        public ExtensionListing(
+            IExtensionService engineService,
+            IEnumerable<string> extensionDirectories,
+            IEnumerable<string> enabledExtensions,
+            IEnumerable<string> disabledExtensions)
+            : this(engineService, FindAgentCore(engineService), extensionDirectories, enabledExtensions, disabledExtensions)
         {
         }
 
@@ -61,7 +70,15 @@ namespace NUnit.ConsoleRunner
         /// </summary>
         /// <param name="engineService">The engine's extension service</param>
         /// <param name="agentCorePath">The path to an agent's nunit.agent.core.dll, or null</param>
-        internal ExtensionListing(IExtensionService engineService, string? agentCorePath)
+        /// <param name="extensionDirectories">The engine's extension directories</param>
+        /// <param name="enabledExtensions">Extensions the user asked to enable</param>
+        /// <param name="disabledExtensions">Extensions the user asked to disable, which wins over enabling</param>
+        internal ExtensionListing(
+            IExtensionService engineService,
+            string? agentCorePath,
+            IEnumerable<string>? extensionDirectories = null,
+            IEnumerable<string>? enabledExtensions = null,
+            IEnumerable<string>? disabledExtensions = null)
         {
             var enginePoints = engineService.ExtensionPoints.ToList();
             var engineExtensions = engineService.Extensions.ToList();
@@ -69,7 +86,14 @@ namespace NUnit.ConsoleRunner
             var agentPoints = new List<ExtensionPointInfo>();
             var agentExtensions = new List<ExtensionInfo>();
             if (agentCorePath is not null)
-                FindAgentExtensions(agentCorePath, agentPoints, agentExtensions);
+            {
+                var search = new AgentSearch(
+                    agentCorePath,
+                    extensionDirectories ?? Enumerable.Empty<string>(),
+                    enabledExtensions ?? Enumerable.Empty<string>(),
+                    disabledExtensions ?? Enumerable.Empty<string>());
+                FindAgentExtensions(search, agentPoints, agentExtensions);
+            }
 
             var hostedByAgents = new HashSet<string>(agentExtensions.Select(ExtensionKey), StringComparer.OrdinalIgnoreCase);
 
@@ -116,17 +140,24 @@ namespace NUnit.ConsoleRunner
         /// in-process agent loaded later still binds to its own copy. A failure
         /// is logged and leaves the agents' extensions unlisted.
         /// </summary>
-        private static void FindAgentExtensions(string agentCorePath, List<ExtensionPointInfo> points, List<ExtensionInfo> extensions)
+        private static void FindAgentExtensions(AgentSearch search, List<ExtensionPointInfo> points, List<ExtensionInfo> extensions)
         {
-            log.Info($"Finding extensions hosted by agents, using {agentCorePath}");
+            log.Info($"Finding extensions hosted by agents, using {search.AgentCorePath}");
 
             var manager = new ExtensionManager { PackagePrefixes = [PACKAGE_PREFIX] };
             try
             {
-                var agentCore = Assembly.Load(File.ReadAllBytes(agentCorePath));
+                var agentCore = Assembly.Load(File.ReadAllBytes(search.AgentCorePath));
                 manager.FindExtensionPoints(agentCore);
                 manager.FindExtensionAssemblies(ENGINE_ASSEMBLY);
+                foreach (var directory in search.ExtensionDirectories)
+                    manager.FindExtensionAssemblies(Path.GetFullPath(directory));
                 manager.InstallExtensions();
+
+                foreach (var typeName in search.EnabledExtensions)
+                    manager.EnableExtension(typeName, true);
+                foreach (var typeName in search.DisabledExtensions)
+                    manager.EnableExtension(typeName, false);
 
                 points.AddRange(manager.ExtensionPoints.Select(ExtensionInfoConverter.ToInfo));
                 extensions.AddRange(manager.Extensions.Where(n => n.Status != ExtensionStatus.Unknown).Select(ExtensionInfoConverter.ToInfo));
@@ -144,6 +175,30 @@ namespace NUnit.ConsoleRunner
                 // Everything listed is a snapshot, so the files can be released now.
                 manager.Dispose();
             }
+        }
+
+        // What the search for the extensions agents host needs, as an agent gets it.
+        private sealed class AgentSearch
+        {
+            public AgentSearch(
+                string agentCorePath,
+                IEnumerable<string> extensionDirectories,
+                IEnumerable<string> enabledExtensions,
+                IEnumerable<string> disabledExtensions)
+            {
+                AgentCorePath = agentCorePath;
+                ExtensionDirectories = extensionDirectories.ToList();
+                EnabledExtensions = enabledExtensions.ToList();
+                DisabledExtensions = disabledExtensions.ToList();
+            }
+
+            public string AgentCorePath { get; }
+
+            public IReadOnlyList<string> ExtensionDirectories { get; }
+
+            public IReadOnlyList<string> EnabledExtensions { get; }
+
+            public IReadOnlyList<string> DisabledExtensions { get; }
         }
     }
 }
