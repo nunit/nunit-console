@@ -62,13 +62,6 @@ namespace NUnit.Engine.Services
 
         internal IReadOnlyList<string> ExtensionDirectories => _extensionDirectories.AsReadOnly();
 
-        // Package settings that pass the extension directories and the requests to
-        // enable or disable extensions to agents, which find their own extensions.
-        // NUnit.Agent.Core has its own copy of these names.
-        internal const string EXTENSION_DIRECTORIES_SETTING = "ExtensionDirectories";
-        internal const string ENABLED_EXTENSIONS_SETTING = "EnabledExtensions";
-        internal const string DISABLED_EXTENSIONS_SETTING = "DisabledExtensions";
-
         // Every request to enable or disable an extension, including those for
         // extensions the engine doesn't host. Only the last request for each is kept.
         private readonly List<string> _enabledExtensions = new List<string>();

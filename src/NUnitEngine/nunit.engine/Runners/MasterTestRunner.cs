@@ -1,7 +1,6 @@
 // Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -97,33 +96,12 @@ namespace NUnit.Engine.Runners
 
             // Agents find their own extensions, so they need the same directories
             // and the same requests to enable or disable extensions.
-            AddExtensionSettings(package);
+            package.AddExtensionSettings(
+                _extensionService.ExtensionDirectories,
+                _extensionService.EnabledExtensions,
+                _extensionService.DisabledExtensions);
 
             TestPackage = package;
-        }
-
-        private void AddExtensionSettings(TestPackage package)
-        {
-            AddListSetting(package, ExtensionService.EXTENSION_DIRECTORIES_SETTING, _extensionService.ExtensionDirectories, Path.PathSeparator);
-            AddListSetting(package, ExtensionService.ENABLED_EXTENSIONS_SETTING, _extensionService.EnabledExtensions, ';');
-            AddListSetting(package, ExtensionService.DISABLED_EXTENSIONS_SETTING, _extensionService.DisabledExtensions, ';');
-        }
-
-        // Sets a list as one string on a package and all its subpackages, unless it's empty.
-        private static void AddListSetting(TestPackage package, string name, IReadOnlyList<string> values, char separator)
-        {
-            if (values.Count == 0)
-                return;
-
-            var setting = new PackageSetting<string>(name, string.Join(separator.ToString(), values));
-            SetRecursively(package, setting);
-        }
-
-        private static void SetRecursively(TestPackage package, PackageSetting setting)
-        {
-            package.Settings.Set(setting);
-            foreach (var subPackage in package.SubPackages)
-                SetRecursively(subPackage, setting);
         }
 
         // Gives every package that has no seed the seed of its nearest ancestor

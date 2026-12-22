@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using NUnit.Common;
 using NUnit.Engine.Services;
 using NUnit.Framework;
 
@@ -15,9 +16,9 @@ namespace NUnit.Engine.Runners
     /// </summary>
     public class MasterTestRunnerExtensionSettingsTests
     {
-        private const string DIRECTORIES = ExtensionService.EXTENSION_DIRECTORIES_SETTING;
-        private const string ENABLED = ExtensionService.ENABLED_EXTENSIONS_SETTING;
-        private const string DISABLED = ExtensionService.DISABLED_EXTENSIONS_SETTING;
+        private const string DIRECTORIES = ExtensionSettings.ExtensionDirectories;
+        private const string ENABLED = ExtensionSettings.EnabledExtensions;
+        private const string DISABLED = ExtensionSettings.DisabledExtensions;
 
         private string _dir1 = null!;
         private string _dir2 = null!;
