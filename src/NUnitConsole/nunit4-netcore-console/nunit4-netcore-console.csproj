@@ -60,6 +60,8 @@
       <PackagePath>\</PackagePath>
     </None>
     <Content Include="..\..\..\nunit_256.png" Link="nunit_256.png" />
+    <None Update="launchers/nunit-netcore-console" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="launchers/nunit-netcore-console.cmd" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   
   <ItemGroup>
