@@ -49,9 +49,10 @@ namespace NUnit.Engine.Services
         #region ITestAgentProvider Implementation
 
         /// <summary>
-        /// Gets a read-only list containing <see cref="TestAgentInfo"/> for all available agents.
+        /// Gets a read-only list containing <see cref="TestAgentInfo"/> when a compatible
+        /// in-process agent extension is installed and enabled.
         /// </summary>
-        public IList<TestAgentInfo> AvailableAgents => _availableAgents;
+        public IList<TestAgentInfo> AvailableAgents => FindAgentNode() is not null ? _availableAgents : NO_AGENTS;
 
         public IList<TestAgentInfo> GetAgentsForPackage(TestPackage package)
         {
@@ -91,9 +92,9 @@ namespace NUnit.Engine.Services
 #if NETFRAMEWORK
             // .NET Framework 4.x updates in place: the installed runtime (typically 4.8.1)
             // can load any 4.x target, regardless of the version we were built for.
-            return true;
+            return FindAgentNode() is not null;
 #else
-            return targetFramework.Version <= AGENT_RUNTIME.Version;
+            return targetFramework.Version <= AGENT_RUNTIME.Version && FindAgentNode() is not null;
 #endif
         }
 
@@ -105,7 +106,7 @@ namespace NUnit.Engine.Services
 
             Guard.OperationValid(_extensionService is not null, "ExtensionService is not available.");
             // Several pluggable agents may provide in-process agents; use the one built for our runtime.
-            var node = SelectAgentNode(_extensionService.GetExtensionNodes(INPROCESS_AGENTS_PATH), AGENT_RUNTIME)
+            var node = FindAgentNode()
                 ?? throw new InvalidOperationException($"No in-process agent extension for {AGENT_RUNTIME} is installed at {INPROCESS_AGENTS_PATH}.");
 
             object extension;
@@ -138,8 +139,12 @@ namespace NUnit.Engine.Services
 
         #region Helper Methods
 
+        private ExtensionNode? FindAgentNode() => _extensionService is null
+            ? null
+            : SelectAgentNode(_extensionService.GetExtensionNodes(INPROCESS_AGENTS_PATH), AGENT_RUNTIME);
+
         /// <summary>
-        /// Selects the in-process agent node whose TargetFramework property matches
+        /// Selects an enabled in-process agent node whose TargetFramework property matches
         /// the given runtime, or null if none does.
         /// </summary>
         internal static T? SelectAgentNode<T>(IEnumerable<T> nodes, FrameworkName runtime)
@@ -147,6 +152,9 @@ namespace NUnit.Engine.Services
         {
             foreach (var node in nodes)
             {
+                if (!node.Enabled)
+                    continue;
+
                 foreach (var value in node.GetValues("TargetFramework"))
                 {
                     if (TryParseFrameworkName(value, out var framework) && framework.Equals(runtime))

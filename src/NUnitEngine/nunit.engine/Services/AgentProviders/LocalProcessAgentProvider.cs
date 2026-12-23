@@ -54,35 +54,30 @@ namespace NUnit.Engine.Services
 
         #region ITestAgentInfo Implementation
 
-        private List<TestAgentInfo>? _availableAgents = null;
-
         /// <summary>
-        /// Gets a list containing <see cref="TestAgentInfo"/> for all available agents.
+        /// Gets a list containing <see cref="TestAgentInfo"/> for the currently enabled launchers.
         /// </summary>
         public IList<TestAgentInfo> AvailableAgents
         {
             get
             {
-                if (_availableAgents is null)
-                {
-                    _availableAgents = new List<TestAgentInfo>();
+                var availableAgents = new List<TestAgentInfo>();
 
-                    foreach (var node in LauncherNodes)
-                    {
-                        string agentName = node.TypeName;
-                        TestAgentType agentType = TestAgentType.LocalProcess;
-                        string? targetFramework = node.GetValues("TargetFramework").FirstOrDefault();
-                        // We try to avoid instantiating the agent to determine its target runtime,
-                        // which may be specified as a property of the extension node.
-                        var targetFrameworkName = targetFramework is not null
-                            ? new FrameworkName(targetFramework)
-                            : GetLauncherInstance(node).AgentInfo.TargetRuntime;
-                        // ??? Check agentType?
-                        _availableAgents.Add(new TestAgentInfo(agentName, agentType, targetFrameworkName));
-                    }
+                foreach (var node in LauncherNodes)
+                {
+                    string agentName = node.TypeName;
+                    TestAgentType agentType = TestAgentType.LocalProcess;
+                    string? targetFramework = node.GetValues("TargetFramework").FirstOrDefault();
+                    // We try to avoid instantiating the agent to determine its target runtime,
+                    // which may be specified as a property of the extension node.
+                    var targetFrameworkName = targetFramework is not null
+                        ? new FrameworkName(targetFramework)
+                        : GetLauncherInstance(node).AgentInfo.TargetRuntime;
+                    // ??? Check agentType?
+                    availableAgents.Add(new TestAgentInfo(agentName, agentType, targetFrameworkName));
                 }
 
-                return _availableAgents;
+                return availableAgents;
             }
         }
 
@@ -105,14 +100,16 @@ namespace NUnit.Engine.Services
             // must be able to run all assemblies.
 
             // Initialize lists with ALL available agents
-            var validAgentNames = new HashSet<string>(AvailableAgents.Select(info => info.AgentName));
+            var availableAgents = AvailableAgents;
+            var validAgentNames = new HashSet<string>(availableAgents.Select(info => info.AgentName));
+            var launcherNodes = LauncherNodes;
 
             // Look at each included assembly package to see if any names should be removed
             foreach (var assemblyPackage in package.Select(p => p.IsAssemblyPackage))
             {
                 // Collect names of agents that work for each assembly
                 var agentsForAssembly = new HashSet<string>();
-                foreach (var node in LauncherNodes)
+                foreach (var node in launcherNodes)
                 {
                     if (CanCreateAgent(node, assemblyPackage))
                         agentsForAssembly.Add(node.TypeName);
@@ -123,7 +120,7 @@ namespace NUnit.Engine.Services
             }
 
             // Finish up by excluding all unsuitable entries from the List of available agents.
-            return AvailableAgents.Where(info => validAgentNames.Contains(info.AgentName)).ToList();
+            return availableAgents.Where(info => validAgentNames.Contains(info.AgentName)).ToList();
         }
 
         #endregion
@@ -285,35 +282,36 @@ namespace NUnit.Engine.Services
 
         #endregion
 
-        private List<ExtensionNode>? _launcherNodes;
+        /// <summary>
+        /// Gets enabled launchers ordered by target runtime. Read the current state
+        /// for each query because extensions may be enabled or disabled after discovery.
+        /// </summary>
         internal List<ExtensionNode> LauncherNodes
         {
             get
             {
-                if (_launcherNodes is null)
+                Guard.OperationValid(_extensionService is not null, "LauncherNodes property may not be accessed before TestAgency service is started");
+
+                // Filter before sorting: a launcher without runtime metadata may need
+                // to be instantiated in order to establish its sort position.
+                var launcherNodes = _extensionService.GetExtensionNodes(AGENT_LAUNCHERS_PATH)
+                    .Where(node => node.Enabled).ToList();
+
+                launcherNodes.Sort((l1, l2) =>
                 {
-                    Guard.OperationValid(_extensionService is not null, "LauncherNodes property may not be accessed before TestAgency service is started");
+                    var s1 = l1.GetValues("TargetFramework").FirstOrDefault();
+                    var fn1 = s1 is not null ? new FrameworkName(s1) : GetLauncherInstance(l1).AgentInfo.TargetRuntime;
+                    var s2 = l2.GetValues("TargetFramework").FirstOrDefault();
+                    var fn2 = s2 is not null ? new FrameworkName(s2) : GetLauncherInstance(l2).AgentInfo.TargetRuntime;
 
-                    _launcherNodes = [.. _extensionService.GetExtensionNodes(AGENT_LAUNCHERS_PATH)];
+                    int result = fn1.Identifier.CompareTo(fn2.Identifier);
+                    if (result == 0)
+                        result = fn1.Version.CompareTo(fn2.Version);
 
-                    _launcherNodes.Sort((l1, l2) =>
-                    {
-                        var s1 = l1.GetValues("TargetFramework").FirstOrDefault();
-                        var fn1 = s1 is not null ? new FrameworkName(s1) : GetLauncherInstance(l1).AgentInfo.TargetRuntime;
-                        var s2 = l2.GetValues("TargetFramework").FirstOrDefault();
-                        var fn2 = s2 is not null ? new FrameworkName(s2) : GetLauncherInstance(l2).AgentInfo.TargetRuntime;
+                    return result;
+                });
 
-                        int result = fn1.Identifier.CompareTo(fn2.Identifier);
-                        if (result == 0)
-                            result = fn1.Version.CompareTo(fn2.Version);
-
-                        return result;
-                    });
-                }
-
-                Debug.Assert(_launcherNodes is not null, "LauncherNodes property should not be null after initialization");
-
-                return _launcherNodes;
+                return launcherNodes;
             }
         }
 
@@ -323,6 +321,9 @@ namespace NUnit.Engine.Services
         /// </summary>
         internal static bool CanCreateAgent(ExtensionNode node, TestPackage package)
         {
+            if (!node.Enabled)
+                return false;
+
             // Newer implementations use a TargetFramework property to avoid
             // intantiating any agents, which will not be used.
             var runtimes = node.GetValues("TargetFramework");
