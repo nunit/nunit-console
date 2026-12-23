@@ -94,6 +94,21 @@ namespace NUnit.Engine.Services
             _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
         }
 
+        [Test]
+        public void GetAgent_FrameworkPackageCanUseRemoteProvider()
+        {
+            var framework = new FrameworkName(".NETFramework", new Version(4, 6, 2));
+            _package.ApplySetting(SettingDefinitions.TargetFrameworkName.WithValue(framework.FullName), false);
+            _providerA.IsAgentAvailable(_package).Returns(false);
+            _providerB.AvailableAgents.Returns(new[]
+            {
+                new TestAgentInfo("AgentB", TestAgentType.RemoteProcess, framework)
+            });
+
+            Assert.That(_agency.GetAgent(_package), Is.SameAs(_agentB));
+            Assert.That(_package.Settings.GetValueOrDefault(SettingDefinitions.SelectedAgentType), Is.EqualTo("RemoteProcess"));
+        }
+
         [TestCase("AgentB", true, true, ExpectedResult = true)]
         [TestCase("AgentB", true, false, ExpectedResult = false)]
         [TestCase("NoSuchAgent", true, true, ExpectedResult = false)]

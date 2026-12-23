@@ -337,6 +337,9 @@ namespace NUnit.Engine.Services
             // The property is present, so no instantiation is needed.
             var agentTarget = new FrameworkName(runtimes.First());
             log.Debug($"Agent {node.TypeName} targets {agentTarget}");
+            if (agentTarget.Identifier == FrameworkIdentifiers.NetFramework && !Platform.IsWindows)
+                return false;
+
             var packageTargetSetting =
                 package.Settings.GetValueOrDefault(SettingDefinitions.TargetFrameworkName);
             if (string.IsNullOrEmpty(packageTargetSetting))
