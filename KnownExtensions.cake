@@ -31,13 +31,13 @@ public static class KnownExtensions
     // Pluggable Agents for different target frameworks. Versions specified are the latest
     // production releases of each agent, which can be modified in build.cake
     public static readonly ExtensionSpecifier Net462PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net462PluggableAgent", "nunit-extension-net462-pluggable-agent", "4.1.4-alpha.1.2");
+        "NUnit.Extension.Net462PluggableAgent", "nunit-extension-net462-pluggable-agent", "4.1.5-beta.1");
     public static readonly ExtensionSpecifier Net80PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net80PluggableAgent", "nunit-extension-net80-pluggable-agent", "4.1.5-alpha.0.2");
+        "NUnit.Extension.Net80PluggableAgent", "nunit-extension-net80-pluggable-agent", "4.1.6-beta.1");
     public static readonly ExtensionSpecifier Net90PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net90PluggableAgent", "nunit-extension-net90-pluggable-agent", "4.1.4-alpha.0.4");
+        "NUnit.Extension.Net90PluggableAgent", "nunit-extension-net90-pluggable-agent", "4.1.5-beta.1");
     public static ExtensionSpecifier Net10PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net10PluggableAgent", "nunit-extension-net10-pluggable-agent", "4.0.1-alpha.0.4");
+        "NUnit.Extension.Net10PluggableAgent", "nunit-extension-net10-pluggable-agent", "4.1.0-beta.1");
     public static ExtensionSpecifier Net11PluggableAgent = new ExtensionSpecifier(
         "NUnit.Extension.Net11PluggableAgent", "nunit-extension-net11-pluggable-agent", "4.0.0-beta.1");
 
@@ -53,8 +53,16 @@ public static class KnownExtensions
     public static IEnumerable<PackageReference> BundledNuGetAgents =>
         BundledAgents.Select(a => a.NuGetPackage);
 
-    public static IEnumerable<PackageReference> BundledChocolateyAgents =>
-        BundledAgents.Select(a => a.ChocoPackage);
+    // Chocolatey public versions use the legacy prerelease spelling. Keep these
+    // explicit so they refer to published packages rather than MyGet development builds.
+    public static IEnumerable<PackageReference> BundledChocolateyAgents => new[]
+    {
+        new PackageReference(Net462PluggableAgent.ChocoId, "4.1.5-beta001"),
+        new PackageReference(Net80PluggableAgent.ChocoId, "4.1.6-beta001"),
+        new PackageReference(Net90PluggableAgent.ChocoId, "4.1.5-beta001"),
+        new PackageReference(Net10PluggableAgent.ChocoId, "4.1.0-beta001"),
+        new PackageReference(Net11PluggableAgent.ChocoId, "4.0.0-beta001")
+    };
 }
 
 Task("InstallNuGetAgents")
