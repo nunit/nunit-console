@@ -60,8 +60,6 @@
       <PackagePath>\</PackagePath>
     </None>
     <Content Include="..\..\..\nunit_256.png" Link="nunit_256.png" />
-    <None Update="launchers/nunit-netcore-console" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="launchers/nunit-netcore-console.cmd" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   
   <ItemGroup>
@@ -72,8 +70,8 @@
   <!-- Bundled agents. A dotnet tool can't have dependencies installed beside it, so the
        runner carries each agent itself. Publishing copies an agent package's tools folder
        to NUnit.Extension.<Agent>/tools/ beside the runner, where the engine finds it as it
-       would an installed package. Pack uses the published files, and so will the standalone
-       executable. The build output is left alone: Cake's InstallNuGetAgents puts agents in bin. -->
+       would an installed package. Pack uses the published files. The build output is left alone:
+       Cake's InstallNuGetAgents puts agents in bin. -->
   <ItemGroup>
     <PackageReference Include="NUnit.Extension.Net462PluggableAgent" GeneratePathProperty="true" />
     <PackageReference Include="NUnit.Extension.Net80PluggableAgent" GeneratePathProperty="true" />

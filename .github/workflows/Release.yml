@@ -89,15 +89,6 @@ jobs:
       - name: 🚀 Release
         run: dotnet cake --target=CheckRelease --target=TestAll --target=Release --configuration=Release
 
-      - name: Upload framework-dependent Console archive to the release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GH_ACCESS_CP }}
-        run: |
-          $archive = Get-ChildItem packages/NUnit.ConsoleRunner.NetCore.*.zip -File
-          if (@($archive).Count -ne 1) { throw "Expected one framework-dependent Console archive." }
-          gh release upload $env:GITHUB_REF_NAME $archive.FullName --repo $env:GITHUB_REPOSITORY
-
       - name: 💾 Upload Packages
         if: always()
         uses: actions/upload-artifact@v7
@@ -105,4 +96,3 @@ jobs:
           name: Packages
           path: |
             packages/*.nupkg
-            packages/*.zip
