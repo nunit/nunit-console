@@ -74,7 +74,12 @@ public class NetCoreChocolateyPackage : ChocolateyPackage
 
     public NetCoreChocolateyPackage(IsolatedDotNetToolPackage toolPackage, string description,
         IPackageTestRunner testRunner, IEnumerable<PackageTest> tests)
-        : base("nunit-console-runner-netcore", description: description,
+        : base("nunit-console-runner-netcore",
+            title: "NUnit Console Runner V4 (.NET 10)",
+            summary: "Console runner for the NUnit unit-testing framework.",
+            description: description + "\r\n\nThe .NET 10 runtime is required to run this console.",
+            releaseNotes: new[] { "https://docs.nunit.org/articles/nunit-engine/release-notes.html" },
+            tags: new[] { "nunit", "console", "runner", "test", "testing", "tdd" },
             packageContent: new PackageContent().WithDependencies(KnownExtensions.BundledChocolateyAgents),
             checks: new PackageCheck[]
             {
@@ -96,6 +101,8 @@ public class NetCoreChocolateyPackage : ChocolateyPackage
         {
             ZipFile.ExtractToDirectory(PortableConsole.ArchivePath, directory);
             var settings = ChocolateyPackSettings;
+            settings.IconUrl = new Uri("https://cdn.rawgit.com/nunit/resources/master/images/icon/nunit_256.png");
+            settings.DocsUrl = new Uri("https://github.com/nunit/docs/wiki/Console-Command-Line");
             foreach (var file in System.IO.Directory.EnumerateFiles(directory, "*", System.IO.SearchOption.AllDirectories))
             {
                 var relative = System.IO.Path.GetRelativePath(directory, file).Replace('\\', '/');

@@ -1,5 +1,15 @@
 #!/bin/sh
 # Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
-script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
+script_path=$0
+while [ -L "$script_path" ]; do
+    link_dir=$(CDPATH= cd -- "$(dirname -- "$script_path")" && pwd -P) || exit 1
+    link_target=$(readlink "$script_path") || exit 1
+    case "$link_target" in
+        /*) script_path=$link_target ;;
+        *) script_path=$link_dir/$link_target ;;
+    esac
+done
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$script_path")" && pwd -P) || exit 1
 exec dotnet "$script_dir/../nunit-netcore-console.dll" "$@"
