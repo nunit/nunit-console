@@ -47,14 +47,15 @@ namespace NUnit.Engine.Services
         ];
 
         private InProcessAgentProvider _provider;
+        private ExtensionService _extensionService;
         [SetUp]
         public void Setup()
         {
             var context = new ServiceContext();
             _provider = new InProcessAgentProvider();
 
-            var extensionService = new ExtensionService();
-            context.Add(extensionService);
+            _extensionService = new ExtensionService();
+            context.Add(_extensionService);
             context.Add(_provider);
             // Starting the ExtensionService finds and installs all extensions.
             context.ServiceManager.StartServices();
@@ -64,6 +65,8 @@ namespace NUnit.Engine.Services
         public void TearDown()
         {
             _provider.Dispose();
+            _extensionService.StopService();
+            _extensionService.Dispose();
         }
 
         [Test]
@@ -84,6 +87,30 @@ namespace NUnit.Engine.Services
             Assert.That(agents, Has.Count.EqualTo(1));
             Assert.That(agents[0].AgentType, Is.EqualTo(TestAgentType.InProcess));
             Assert.That(agents[0].TargetRuntime, Is.EqualTo(AGENT_RUNTIME));
+        }
+
+        [Test]
+        public void DisabledAgentIsUnavailableUntilReenabled()
+        {
+            var package = CreateCompatiblePackage();
+            var nodes = _extensionService.GetExtensionNodes("/NUnit/Engine/InProcessAgents")
+                .Where(node => node.GetValues("TargetFramework").Contains(AGENT_RUNTIME.FullName)).ToArray();
+            Assert.That(nodes, Is.Not.Empty);
+            Assert.That(_provider.AvailableAgents, Has.Count.EqualTo(1));
+
+            foreach (var node in nodes)
+                _extensionService.EnableExtension(node.TypeName, false);
+
+            Assert.That(_provider.AvailableAgents, Is.Empty);
+            Assert.That(_provider.GetAgentsForPackage(package), Is.Empty);
+            Assert.That(_provider.IsAgentAvailable(package), Is.False);
+            Assert.That(() => _provider.GetAgent(package), Throws.InvalidOperationException);
+
+            foreach (var node in nodes)
+                _extensionService.EnableExtension(node.TypeName, true);
+
+            Assert.That(_provider.AvailableAgents, Has.Count.EqualTo(1));
+            Assert.That(_provider.IsAgentAvailable(package), Is.True);
         }
 
         [TestCaseSource(nameof(TargetRuntimes))]

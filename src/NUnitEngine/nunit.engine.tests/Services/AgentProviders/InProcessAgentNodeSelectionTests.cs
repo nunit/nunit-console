@@ -65,10 +65,22 @@ namespace NUnit.Engine.Services
             Assert.That(InProcessAgentProvider.SelectAgentNode(new[] { invalid, net10Node }, NET100_RUNTIME), Is.SameAs(net10Node));
         }
 
+        [Test]
+        public void IgnoresDisabledMatchingNodes()
+        {
+            var disabled = CreateNode("Disabled", NET100);
+            disabled.Enabled.Returns(false);
+            var enabled = CreateNode("Enabled", NET100);
+
+            Assert.That(InProcessAgentProvider.SelectAgentNode(new[] { disabled }, NET100_RUNTIME), Is.Null);
+            Assert.That(InProcessAgentProvider.SelectAgentNode(new[] { disabled, enabled }, NET100_RUNTIME), Is.SameAs(enabled));
+        }
+
         private static IExtensionNode CreateNode(string typeName, params string[] targetFrameworks)
         {
             var node = Substitute.For<IExtensionNode>();
             node.TypeName.Returns(typeName);
+            node.Enabled.Returns(true);
             node.GetValues("TargetFramework").Returns(targetFrameworks);
             return node;
         }

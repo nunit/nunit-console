@@ -115,7 +115,8 @@ namespace NUnit.Engine.Services
                 // No fallback to other providers: the user asked for this agent specifically.
                 var provider = candidates[0];
                 if (!provider.IsAgentAvailable(package))
-                    throw new InvalidOperationException($"Agent '{requestedAgent}' cannot run package {package.Name}.");
+                    throw new InvalidOperationException(AddLocalRuntimeDiagnostic(
+                        $"Agent '{requestedAgent}' cannot run package {package.Name}.", runtimeSetting, candidates));
 
                 return AcquireAgent(provider, package);
             }
@@ -125,9 +126,23 @@ namespace NUnit.Engine.Services
                     return AcquireAgent(agentSource, package);
 
             if (TryGetRequestedAgentType(package, out string? requestedType, out _))
-                throw new InvalidOperationException($"No available agent of type '{requestedType}' can run package {package.Name}.");
+                throw new InvalidOperationException(AddLocalRuntimeDiagnostic(
+                    $"No available agent of type '{requestedType}' can run package {package.Name}.", runtimeSetting, candidates));
 
-            throw new InvalidOperationException("No available agent matches the TestPackage");
+            throw new InvalidOperationException(AddLocalRuntimeDiagnostic(
+                "No available agent matches the TestPackage", runtimeSetting, candidates));
+        }
+
+        // Explain local platform restrictions only after all selected providers
+        // have declined the request. A remote provider can still run the package.
+        private static string AddLocalRuntimeDiagnostic(string message, string runtimeSetting, IEnumerable<ITestAgentProvider> candidates)
+        {
+            if (!Platform.IsWindows &&
+                runtimeSetting.StartsWith(FrameworkIdentifiers.NetFramework + ",", StringComparison.OrdinalIgnoreCase) &&
+                candidates.Any(provider => provider is LocalProcessAgentProvider))
+                return message.TrimEnd('.') + ". Local .NET Framework test execution requires Windows.";
+
+            return message;
         }
 
         private ITestAgent AcquireAgent(ITestAgentProvider provider, TestPackage package)
