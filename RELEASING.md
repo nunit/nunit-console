@@ -95,7 +95,8 @@ example `4.0.0-beta.6`.
 
 ### 3. Check that it's ready
 
-- The latest CI run on `main` passed.
+- CI passed on the exact commit you'll tag. A commit that changes only `.md` or `.txt` files doesn't
+  get a CI run, so in that case check the last commit before it that did.
 - **For the console:** review the pending acceptance tests, as described in
   [BUILDING.md](BUILDING.md), and check that [BREAKING_CHANGES.md](BREAKING_CHANGES.md) is up to
   date.
@@ -113,7 +114,7 @@ or not `main` is protected:
 
 ```
 git switch main
-git pull
+git pull --ff-only
 git tag 4.0.0-beta.6
 git push origin 4.0.0-beta.6
 ```
@@ -197,7 +198,8 @@ build -t PublishToChocolatey
 git switch main
 ```
 
-Push the agents before the console, because its Chocolatey package depends on theirs. For now, the
+Push the agents before the console, because its Chocolatey package depends on theirs. Wait until they've
+been through moderation and can be found on chocolatey.org before you push the console. For now, the
 workflow only warns about a dependency that isn't on Chocolatey, so check for those warnings.
 
 **When the workflows can push to Chocolatey again:** set `WORKFLOWS_PUSH_TO_CHOCOLATEY` to `true` in
