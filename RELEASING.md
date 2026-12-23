@@ -12,7 +12,9 @@ Chocolatey and GitHub. Every other build of `main` goes only to our MyGet feed, 
   already be on nuget.org, or on chocolatey.org for a Chocolatey package. Versions such as
   `4.0.0-beta.7.2` or `4.1.4-alpha.0.4` are only on MyGet.
 - **Release only what has changed.** If a repository has no changes to release, keep using its
-  current public version.
+  current public version. The agents and the console include our libraries' DLLs, so a change
+  in a library counts as a change in them. For example, a fix in NUnit.Agent.Core reaches users only
+  when the agents are released again.
 - **Never reuse a version.** Once a package is on nuget.org or Chocolatey, any change to it needs
   a new version.
 
@@ -54,7 +56,8 @@ sequence. It's being deprecated, and any further release is made on its own.
 
 ### 1. Update its dependencies
 
-Set each NUnit dependency to the public version you want, in a pull request:
+Set each NUnit dependency to the public version you want. If you can push directly to `main`, you can
+commit these updates there. Otherwise, use a pull request:
 
 - **The recipe:** the `#load` line in `build.cake`.
 - **The libraries:** `Directory.Packages.props` (in `src` for NUnit.Agent.Core).
@@ -63,10 +66,17 @@ Set each NUnit dependency to the public version you want, in a pull request:
   and `choco/nunit-console-runner.nuspec`. Chocolatey spells pre-release versions differently:
   `4.1.5-beta.1` on nuget.org is `4.1.5-beta001` on Chocolatey.
 
-Look up each version on nuget.org or chocolatey.org. A successful build doesn't prove that a
-package is public, because `NuGet.config` may allow it to come from MyGet.
+Look up each version on nuget.org or chocolatey.org. Then take these packages out of the `myget`
+group in `NuGet.config`, so that CI fails if one of them isn't on nuget.org. If that leaves the group
+empty, comment it out, because NuGet rejects an empty group. Packages used only by the package tests
+can stay.
 
-### 2. Prepare the milestone
+### 2. Choose the version and prepare the milestone
+
+Choose the version from what has changed since the last stable release, following
+[VERSIONING.md](VERSIONING.md): a breaking change needs a new major version, a new feature a new
+minor version, and a bug fix a new patch version. This applies to a beta or rc too. For example, if
+a feature is added after `4.1.5-beta.1`, the next version is `4.2.0-beta.1`, not `4.1.5-beta.2`.
 
 The release notes are generated from a milestone with exactly the same name as the version, for
 example `4.0.0-beta.6`.
@@ -75,6 +85,8 @@ example `4.0.0-beta.6`.
   belongs in the notes.
 - Don't add both an issue and the pull request that fixes it. Each would get its own entry, so the
   same change would appear twice in the release notes. Add only the issue.
+- Include at least one closed item, or the release stops. If only dependencies have changed, add an
+  issue that says what users gain from the new versions, and close it.
 - Move open issues to another milestone.
 - Give each item exactly one of these labels: `Breaking Change`, `Feature`, `Enhancement`, `Bug`,
   `Build` or `Documentation`. An item with two of them is listed twice. `Refactor` keeps an item
@@ -87,14 +99,17 @@ example `4.0.0-beta.6`.
 - **For the console:** review the pending acceptance tests, as described in
   [BUILDING.md](BUILDING.md), and check that [BREAKING_CHANGES.md](BREAKING_CHANGES.md) is up to
   date.
+- **For a package that's new on nuget.org:** the workflow can publish it only if `NUnit` is an owner
+  of the package and the organization's API key covers it. An owner can be added only after the
+  package exists, so the first version may have to be [published by hand](#publishing-by-hand).
 - **For a stable release of the console:** have the documentation written and ready to
   publish.
 
 ### 4. Push the tag
 
-The tag is the version, with no `v` in front. Once every change for the release has been merged,
-tag the release commit on an up-to-date `main`, and push only that tag. This works whether or not
-`main` is protected:
+The tag is the version, with no `v` in front. Once every change for the release is on GitHub's
+`main`, tag the release commit on an up-to-date `main`, and push only that tag. This works whether
+or not `main` is protected:
 
 ```
 git switch main
@@ -155,12 +170,31 @@ the workflows skip Chocolatey and do everything else. This needs NUnit.Cake.Reci
 later. With an earlier version, the workflow still tries to push, and fails.
 
 After the Release workflow finishes, set `CHOCO_API_KEY` to your own key, from an account that owns
-the package. Then build the tagged version and push it:
+the package. Then push the package in one of the two ways below. In both, the last command takes you
+back to `main`, because the first one leaves you off any branch.
+
+**Download the package from the GitHub release and push it.** This is best, because the package on
+Chocolatey then matches the hash in the release notes:
+
+```
+git switch --detach 4.0.0-beta.6
+gh release download 4.0.0-beta.6 --pattern "nunit-*.nupkg" --dir packages --clobber
+build -t PublishToChocolatey
+git switch main
+```
+
+The second command needs the [GitHub CLI](https://cli.github.com). The pattern matches only the
+Chocolatey package. Without the CLI, download that package from the release page into the
+repository's `packages` folder.
+
+**Build the package again and push it,** if a different hash isn't a concern. The hash in the release
+notes still applies to the GitHub download:
 
 ```
 git switch --detach 4.0.0-beta.6
 build -t Package
 build -t PublishToChocolatey
+git switch main
 ```
 
 Push the agents before the console, because its Chocolatey package depends on theirs. For now, the
@@ -181,13 +215,19 @@ the cause: packages already on a feed are skipped, and the draft release is upda
 | A milestone problem, or an item without a label | Fix the milestone, then run the failed job again. Nothing has been published yet. |
 | "Some dependencies aren't public" | The log lists them. Release those packages first, or change to public versions as in step 1. If the code changes, see below. Nothing has been published yet. |
 | A build or test failure | If the cause was temporary, run the failed job again. If the code needs a fix, see below. |
-| 403 from nuget.org or Chocolatey | The key has expired, or its account isn't an owner of that package. Ask an owner to fix that, then run the failed job again. If it can't wait, publish by hand as described below. |
+| 403 from nuget.org or Chocolatey | The key has expired or doesn't cover that package, or its account isn't an owner of it. Ask an owner to fix that, then run the failed job again. If it can't wait, publish by hand as described below. |
 | "GitHub release is already published" | Someone finished the release by hand. Check the result as in step 6 instead of running it again. |
 
 ### When the code needs a fix
 
-If nothing has reached nuget.org or Chocolatey, merge the fix, delete the tag locally and on
-GitHub, and tag the new commit. Otherwise, leave the tag alone and release a new version.
+If the version has reached nuget.org or Chocolatey, leave the tag alone and release a new version.
+
+Otherwise, you can use the same version again:
+
+1. Merge the fix.
+2. Delete the version from MyGet if it's there, because a version already on a feed is skipped. Also
+   delete any development builds numbered from the old tag, such as `4.0.0-beta.6.1`.
+3. Delete the tag locally and on GitHub, then tag the new commit.
 
 ### Publishing by hand
 
@@ -198,7 +238,10 @@ This needs your own API key, from an account that owns the package. Set it in `N
 git switch --detach 4.0.0-beta.6
 build -t Package
 build -t PublishToNuGet
+git switch main
 ```
+
+The last command takes you back to `main`, because the first one leaves you off any branch.
 
 Use `PublishToChocolatey` for Chocolatey. Then run the failed job again on GitHub. It skips what
 you published and finishes the release. Don't publish the GitHub release yourself first, or the
