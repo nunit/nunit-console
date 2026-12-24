@@ -15,7 +15,7 @@ The zip package has been eliminated. Only nuget and chocolatey packages are prov
 ### Platform Support
 There are two builds of the console runner. `nunit-console` runs under .NET Framework 4.6.2 or later and `nunit-netcore-console` runs under .NET 10.0. This may be a breaking change for some users migrating from V3, where the .NET runner could also run under .NET 6.0 or .NET 8.0.
 
-This is the platform the runner itself uses. Your tests may target other platforms, depending on the agents you have installed. Agents for .NET Core 2.1, .NET Core 3.1, .NET 5.0, .NET 6.0 and .NET 7.0 are no longer provided.
+This is the platform the runner itself uses. Your tests may target other platforms, depending on the agents you have installed.
 
 ### Pluggable Agents
 There are no longer built-in agents. All agents are now pluggable extensions and may be installed and uninstalled separately. In order to simplify things for the general user, the console runner comes with several bundled agents. The following agents are included:
