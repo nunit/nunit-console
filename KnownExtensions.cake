@@ -5,7 +5,7 @@ public static class KnownExtensions
 {
     // Static Variables representing well-known Extensions with the latest tested version
     public static ExtensionSpecifier NUnitV2Driver = new ExtensionSpecifier(
-        "NUnit.Extension.NUnitV2Driver", "nunit-extension-nunit-v2-driver", "3.9.0");
+        "NUnit.Extension.NUnitV2Driver", "nunit-extension-nunit-v2-driver", "4.0.0-beta.1");
     public static ExtensionSpecifier NUnitProjectLoader = new ExtensionSpecifier(
         "NUnit.Extension.NUnitProjectLoader", "nunit-extension-nunit-project-loader", "4.0.0-beta.1");
     public static ExtensionSpecifier VSProjectLoader = new ExtensionSpecifier(
@@ -31,15 +31,15 @@ public static class KnownExtensions
     // Pluggable Agents for different target frameworks. Versions specified are the latest
     // production releases of each agent, which can be modified in build.cake
     public static readonly ExtensionSpecifier Net462PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net462PluggableAgent", "nunit-extension-net462-pluggable-agent", "4.1.5-beta.1");
+        "NUnit.Extension.Net462PluggableAgent", "nunit-extension-net462-pluggable-agent", "4.2.0-beta.1");
     public static readonly ExtensionSpecifier Net80PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net80PluggableAgent", "nunit-extension-net80-pluggable-agent", "4.1.6-beta.1");
+        "NUnit.Extension.Net80PluggableAgent", "nunit-extension-net80-pluggable-agent", "4.2.0-beta.1");
     public static readonly ExtensionSpecifier Net90PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net90PluggableAgent", "nunit-extension-net90-pluggable-agent", "4.1.5-beta.1");
+        "NUnit.Extension.Net90PluggableAgent", "nunit-extension-net90-pluggable-agent", "4.2.0-beta.1");
     public static ExtensionSpecifier Net10PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net10PluggableAgent", "nunit-extension-net10-pluggable-agent", "4.1.0-beta.1");
+        "NUnit.Extension.Net10PluggableAgent", "nunit-extension-net10-pluggable-agent", "4.1.0-beta.2");
     public static ExtensionSpecifier Net11PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net11PluggableAgent", "nunit-extension-net11-pluggable-agent", "4.0.0-beta.1");
+        "NUnit.Extension.Net11PluggableAgent", "nunit-extension-net11-pluggable-agent", "4.0.0-beta.2");
 
     public static readonly ExtensionSpecifier[] BundledAgents = new ExtensionSpecifier[]
     {
@@ -53,16 +53,8 @@ public static class KnownExtensions
     public static IEnumerable<PackageReference> BundledNuGetAgents =>
         BundledAgents.Select(a => a.NuGetPackage);
 
-    // Chocolatey public versions use the legacy prerelease spelling. Keep these
-    // explicit so they refer to published packages rather than MyGet development builds.
-    public static IEnumerable<PackageReference> BundledChocolateyAgents => new[]
-    {
-        new PackageReference(Net462PluggableAgent.ChocoId, "4.1.5-beta001"),
-        new PackageReference(Net80PluggableAgent.ChocoId, "4.1.6-beta001"),
-        new PackageReference(Net90PluggableAgent.ChocoId, "4.1.5-beta001"),
-        new PackageReference(Net10PluggableAgent.ChocoId, "4.1.0-beta001"),
-        new PackageReference(Net11PluggableAgent.ChocoId, "4.0.0-beta001")
-    };
+    public static IEnumerable<PackageReference> BundledChocolateyAgents =>
+        BundledAgents.Select(a => a.ChocoPackage);
 }
 
 Task("InstallNuGetAgents")
