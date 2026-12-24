@@ -95,11 +95,13 @@ namespace NUnit.ConsoleRunner
                 FindAgentExtensions(search, agentPoints, agentExtensions);
             }
 
-            var hostedByAgents = new HashSet<string>(agentExtensions.Select(ExtensionKey), StringComparer.OrdinalIgnoreCase);
+            // Match by type name only: for a driver with builds for several
+            // frameworks, the engine's copy may be a different build.
+            var hostedByAgents = new HashSet<string>(agentExtensions.Select(e => e.TypeName));
 
             ExtensionPoints = enginePoints.Concat(agentPoints).ToList();
             Extensions = engineExtensions
-                .Where(e => e.Status != ExtensionInfoStatus.Unknown || !hostedByAgents.Contains(ExtensionKey(e)))
+                .Where(e => e.Status != ExtensionInfoStatus.Unknown || !hostedByAgents.Contains(e.TypeName))
                 .Concat(agentExtensions)
                 .ToList();
         }
@@ -113,8 +115,6 @@ namespace NUnit.ConsoleRunner
         /// Gets all extensions, each listed once.
         /// </summary>
         public IReadOnlyList<ExtensionInfo> Extensions { get; }
-
-        private static string ExtensionKey(ExtensionInfo extension) => extension.TypeName + "|" + extension.AssemblyPath;
 
         private static string? FindAgentCore(IExtensionService engineService)
         {
@@ -144,7 +144,8 @@ namespace NUnit.ConsoleRunner
         {
             log.Info($"Finding extensions hosted by agents, using {search.AgentCorePath}");
 
-            var manager = new ExtensionManager { PackagePrefixes = [PACKAGE_PREFIX] };
+            // An agent may run a framework the console can't, so list extensions for all of them.
+            var manager = new ExtensionManager { PackagePrefixes = [PACKAGE_PREFIX], IncludeAllTargetFrameworks = true };
             try
             {
                 var agentCore = Assembly.Load(File.ReadAllBytes(search.AgentCorePath));

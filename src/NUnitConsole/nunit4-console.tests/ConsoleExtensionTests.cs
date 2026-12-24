@@ -102,11 +102,13 @@ namespace NUnit.ConsoleRunner
         }
 
         [Test]
-        public void DisableIgnoresAnExtensionThatIsNotInstalled()
+        public void DisablePassesOnAnExtensionTheConsoleDoesNotList()
         {
-            _ = new ConsoleRunner(_testEngine, ConsoleMocks.Options("mock-assembly.dll", "--disable=Not.Installed"), new ColorConsoleWriter());
+            // The console can't always list the extensions agents host. The engine
+            // passes the request on to agents.
+            _ = new ConsoleRunner(_testEngine, ConsoleMocks.Options("mock-assembly.dll", "--disable=Not.Listed"), new ColorConsoleWriter());
 
-            _extensionService.DidNotReceive().EnableExtension(Arg.Any<string>(), Arg.Any<bool>());
+            _extensionService.Received().EnableExtension("Not.Listed", false);
         }
 
         [Test]
@@ -132,6 +134,32 @@ namespace NUnit.ConsoleRunner
             Assert.That(unknownSection, Is.GreaterThan(0), "No Unknown Extensions section");
             Assert.That(output.IndexOf($"Extension: {UNKNOWN} 1.2.3", StringComparison.Ordinal), Is.GreaterThan(unknownSection));
             Assert.That(output, Does.Contain("Status: Unknown, Enabled"));
+        }
+
+        [Test]
+        public void ListExtensionsShowsTheErrorUnderTheStatus()
+        {
+            var rejected = new ExtensionInfo
+            {
+                TypeName = LISTENER,
+                Path = LISTENERS_PATH,
+                Enabled = false,
+                Status = ExtensionInfoStatus.Error,
+                Error = "Made for an earlier version",
+                AssemblyPath = ASSEMBLY_PATH,
+            };
+            _extensionService.ExtensionPoints.Returns(new[] { new ExtensionPointInfo { Path = LISTENERS_PATH, Extensions = new[] { rejected } } });
+            _extensionService.Extensions.Returns(new[] { rejected });
+
+            string output = ListExtensions();
+
+            Assert.That(output, Does.Match(@"Status: Error, Disabled\r?\n {8}Error: Made for an earlier version\r?\n {8}Runtime: "));
+        }
+
+        [Test]
+        public void ListExtensionsShowsNoErrorLineWithoutAnError()
+        {
+            Assert.That(ListExtensions(), Does.Not.Contain("Error:"));
         }
 
         private string ListExtensions()

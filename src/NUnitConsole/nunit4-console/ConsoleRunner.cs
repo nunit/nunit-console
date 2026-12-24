@@ -102,10 +102,11 @@ namespace NUnit.ConsoleRunner
             if (RunningUnderTeamCity && IsExtensionInstalled(TEAMCITY_EVENT_LISTENER))
                 EnableExtension(TEAMCITY_EVENT_LISTENER);
 
-            // Disable extensions as requested by the user, ignoring any not installed
+            // Disable extensions as requested by the user. Every name is passed on, since
+            // the console can't always list the extensions agents host: it needs an installed
+            // agent that its own runtime can load. Names that match no extension are ignored.
             foreach (string typeName in options.DisableExtensions)
-                if (IsExtensionInstalled(typeName))
-                    DisableExtension(typeName);
+                DisableExtension(typeName);
 
             // The list is a snapshot, so list again to show what was enabled or disabled.
             _extensionList = null;
@@ -498,6 +499,12 @@ namespace NUnit.ConsoleRunner
 
             _outWriter.Write(INDENT8 + "Status: ");
             _outWriter.WriteLine(ColorStyle.Value, $"{extension.Status}, {(extension.Enabled ? "Enabled" : "Disabled")}");
+
+            if (extension.Status == ExtensionInfoStatus.Error && !string.IsNullOrEmpty(extension.Error))
+            {
+                _outWriter.Write(INDENT8 + "Error: ");
+                _outWriter.WriteLine(ColorStyle.Value, extension.Error);
+            }
 
             _outWriter.Write(INDENT8 + "Runtime: ");
             _outWriter.WriteLine(ColorStyle.Value, extension.AssemblyTargetFramework?.ToString() ?? "Unknown");

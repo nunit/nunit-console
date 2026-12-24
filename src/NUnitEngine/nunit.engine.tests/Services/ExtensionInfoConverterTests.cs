@@ -94,6 +94,27 @@ namespace NUnit.Engine.Services
         }
 
         [Test]
+        public void ErrorGivesOnlyTheReasonAnExtensionWasRejected()
+        {
+            var node = CreateNode<ExtensionInfoConverterTests>();
+            node.Status = ExtensionStatus.Error;
+            node.Exception = new ExtensibilityException("Made for an earlier version");
+
+            Assert.That(ExtensionInfoConverter.ToInfo(node).Error, Is.EqualTo("Made for an earlier version"));
+        }
+
+        [Test]
+        public void ErrorIncludesTheCauseOfAConstructionFailure()
+        {
+            var node = CreateNode<ExtensionInfoConverterTests>();
+            node.Status = ExtensionStatus.Error;
+            node.Exception = new ExtensibilityException("Error constructing 'Fake'.", new InvalidOperationException("No license"));
+
+            Assert.That(ExtensionInfoConverter.ToInfo(node).Error,
+                Is.EqualTo("Error constructing 'Fake'. System.InvalidOperationException: No license"));
+        }
+
+        [Test]
         public void PropertiesAreCopiedWithAllTheirValues()
         {
             var node = CreateNode<ExtensionInfoConverterTests>();

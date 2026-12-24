@@ -516,7 +516,10 @@ StandardRunnerTests.Add(new PackageTest(1, "ExtensionsInstalledFromAddedDirector
     Arguments = "--extensionDirectory fakes/net462 --list-extensions",
     ExpectedOutput = new[] {
         Contains("Extension: NUnit.Engine.Agents.", exactly: 6),
-        Contains("Extension: NUnit.Engine.Fakes.", exactly: 8)
+        Contains("Extension: NUnit.Engine.Fakes.", exactly: 9),
+        // Version3Extension is made for a version of extensibility before 4.0
+        Contains("Status: Error, Disabled", exactly: 1),
+        Contains("Error: ExtensibilityVersion '3.4.0' is below the minimum", exactly: 1)
     }
 });
 
@@ -526,7 +529,10 @@ NetCoreRunnerTests.Add(new PackageTest(1, "ExtensionsInstalledFromAddedDirectory
     Arguments = "--extensionDirectory fakes/netstandard2.0 --list-extensions",
     ExpectedOutput = new[] {
         Contains("Extension: NUnit.Engine.Agents.", exactly: 6),
-        Contains("Extension: NUnit.Engine.Fakes.", exactly: 8)
+        Contains("Extension: NUnit.Engine.Fakes.", exactly: 9),
+        // Version3Extension is made for a version of extensibility before 4.0
+        Contains("Status: Error, Disabled", exactly: 1),
+        Contains("Error: ExtensibilityVersion '3.4.0' is below the minimum", exactly: 1)
     }
 });
 
@@ -838,6 +844,32 @@ static ExpectedResult MockAssemblyV2ExpectedResult(string agent = null) => new E
     Assemblies = new[] { new ExpectedAssemblyResult("mock-assembly-v2.dll", ".NETFramework,Version=v4.6.2", agent) }
 };
 
+// The InstallV2DriverInExtensionDirectory task installs the driver here, where the usual
+// extension search doesn't look, so these tests find it only through --extensionDirectory.
+// They must come before any test that installs the driver with ExtensionsNeeded, because
+// an installed extension stays for the rest of the package's tests.
+const string V2_DRIVER_EXTENSION_DIRECTORY = "packages/tests/extension-directory/";
+
+// Relative to the output directory, where the tests run
+static string V2DriverInExtensionDirectory =>
+    $"../../{V2_DRIVER_EXTENSION_DIRECTORY}NUnit.Extension.NUnitV2Driver.{KnownExtensions.NUnitV2Driver.Version}/tools";
+
+BothRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverInExtensionDirectoryTest")
+{
+    Description = "Run mock-assembly-v2 using the V2 driver from an extension directory",
+    Arguments = $"testdata/nunit2.6.4/net462/mock-assembly-v2.dll --extensionDirectory {V2DriverInExtensionDirectory}",
+    ExpectedResult = MockAssemblyV2ExpectedResult()
+});
+
+BothRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverInExtensionDirectoryIsListed")
+{
+    Description = "List the V2 driver from an extension directory as an extension hosted by agents",
+    Arguments = $"--extensionDirectory {V2DriverInExtensionDirectory} --list-extensions",
+    ExpectedOutput = new[] {
+        Contains("Extension Point: /NUnit/Agent/FrameworkDrivers", exactly: 1),
+        Contains("Extension: NUnit.Engine.Drivers.NUnit2DriverFactory", exactly: 1) }
+});
+
 StandardRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverInProcessTest")
 {
     Description = "Run mock-assembly-v2 using the V2 driver in process",
@@ -854,9 +886,22 @@ BothRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverTest")
     ExtensionsNeeded = new[] { KnownExtensions.NUnitV2Driver }
 });
 
-// Only the .NET Framework runner lists the driver, since the engine lists only
-// extensions that its own runtime can load.
-StandardRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverIsListed")
+// With the driver disabled, the agent has no driver for the assembly, which is reported
+// as not runnable. No tests run, so the overall result is Inconclusive.
+BothRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverDisabledTest")
+{
+    Description = "Run mock-assembly-v2 with the V2 driver disabled",
+    Arguments = "testdata/nunit2.6.4/net462/mock-assembly-v2.dll --disable NUnit.Engine.Drivers.NUnit2DriverFactory",
+    ExpectedResult = new ExpectedResult("Inconclusive")
+    {
+        Total = 0,
+        Assemblies = new[] { new ExpectedAssemblyResult("mock-assembly-v2.dll") }
+    },
+    ExtensionsNeeded = new[] { KnownExtensions.NUnitV2Driver }
+});
+
+// The .NET runner lists the driver too, although only .NET Framework agents can load it.
+BothRunnerTests.Add(new PackageTest(1, "V2FrameworkDriverIsListed")
 {
     Description = "List the V2 driver as an extension hosted by agents",
     Arguments = "--list-extensions",

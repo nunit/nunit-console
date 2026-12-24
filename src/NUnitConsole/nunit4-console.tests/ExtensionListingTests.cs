@@ -149,6 +149,40 @@ namespace NUnit.ConsoleRunner
             Assert.That(listed.Enabled, Is.False);
         }
 
+#if !NETFRAMEWORK
+        [Test]
+        public void DriverForDotNetFrameworkOnlyIsListed()
+        {
+            // The .NET console can't load it, but a .NET Framework agent can. The
+            // engine leaves it out altogether.
+            UseFakes(NETFX_FAKES_PATH);
+            _engineService.Extensions.Returns(Array.Empty<ExtensionInfo>());
+
+            var listed = ListWithAgentCore().Extensions.Where(e => e.TypeName == FAKE_DRIVER).ToList();
+
+            Assert.That(listed, Has.Count.EqualTo(1));
+            Assert.That(listed[0].Path, Is.EqualTo(AGENT_DRIVER_POINT));
+            Assert.That(listed[0].AssemblyPath, Is.EqualTo(NETFX_FAKES_PATH));
+        }
+
+        [Test]
+        public void DriverWithSeveralBuildsIsListedOnce()
+        {
+            // The engine reports the build it can load, which may not be the one listed.
+            UseFakes(NETFX_FAKES_PATH, FAKES_PATH);
+
+            var listed = ListWithAgentCore().Extensions.Where(e => e.TypeName == FAKE_DRIVER).ToList();
+
+            Assert.That(listed, Has.Count.EqualTo(1));
+            Assert.That(listed[0].Path, Is.EqualTo(AGENT_DRIVER_POINT));
+        }
+
+        private static readonly string NETFX_FAKES_PATH = FAKES_PATH.Replace(FAKES_DIR, "net462");
+
+        private static void UseFakes(params string[] paths) =>
+            File.WriteAllLines(Path.Combine(FAKE_PACKAGE, "tools", "fake-agent-driver.addins"), paths);
+#endif
+
         [Test]
         public void WithoutAnAgentTheEngineListIsUnchanged()
         {

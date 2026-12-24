@@ -20,6 +20,20 @@ BuildSettings.Initialize(
     unitTestRunner: testSuiteRunner,
     exemptFiles: new[] { "Options.cs", "ProcessUtils.cs", "ProcessUtilsTests.cs", "CallerArgumentExpressionAttribute.cs" });
 
+// Installs the V2 driver where the usual extension search doesn't look, for the
+// package tests that find it through --extensionDirectory.
+Task("InstallV2DriverInExtensionDirectory")
+    .Description("Install the V2 driver for the extension directory package tests")
+    .Does(() =>
+    {
+        string directory = BuildSettings.ProjectDirectory + V2_DRIVER_EXTENSION_DIRECTORY;
+        CleanDirectory(directory);
+        KnownExtensions.NUnitV2Driver.NuGetPackage.Install(directory);
+    });
+
+BuildTasks.PackageTask.IsDependentOn("InstallV2DriverInExtensionDirectory");
+BuildTasks.PackageTestTask.IsDependentOn("InstallV2DriverInExtensionDirectory");
+
 foreach (string suite in new[] { "Unit", "Integration", "Acceptance", "PendingAcceptance" })
 {
     Task("Test" + suite)
