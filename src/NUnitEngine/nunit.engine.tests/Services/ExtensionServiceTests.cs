@@ -15,6 +15,10 @@ namespace NUnit.Engine.Services
     /// </summary>
     public class ExtensionServiceTests
     {
+        private static readonly string[] RelativeDirectory = { "relative-extensions" };
+        private static readonly string[] SomeExtension = { "Some.Extension" };
+        private static readonly string[] OtherExtension = { "Other.Extension" };
+
         private ExtensionService _service = null!;
         private string _tempDir = null!;
 
@@ -37,6 +41,15 @@ namespace NUnit.Engine.Services
         }
 
         [Test]
+        public void EngineDoesNotDeclareAFrameworkDriverPoint()
+        {
+            // Framework drivers are hosted by agents, which declare their own extension point.
+            _service.StartService();
+
+            Assert.That(_service.ExtensionPoints.Select(ep => ep.Path), Does.Not.Contain("/NUnit/Engine/FrameworkDrivers"));
+        }
+
+        [Test]
         public void DirectoriesSetBeforeStartAreRecorded()
         {
             _service.SetExtensionDirectories(new[] { _tempDir });
@@ -45,6 +58,39 @@ namespace NUnit.Engine.Services
 
             Assert.That(_service.Status, Is.EqualTo(ServiceStatus.Started));
             Assert.That(_service.ExtensionDirectories, Is.EqualTo(new[] { _tempDir }));
+        }
+
+        [Test]
+        public void RelativeDirectoriesAreRecordedAsAbsolute()
+        {
+            // Agents don't share the engine's current directory.
+            _service.SetExtensionDirectories(RelativeDirectory);
+
+            Assert.That(_service.ExtensionDirectories, Is.EqualTo(new[] { Path.GetFullPath("relative-extensions") }));
+        }
+
+        [Test]
+        public void RequestsToEnableOrDisableAreRecorded()
+        {
+            _service.StartService();
+
+            _service.EnableExtension("Some.Extension", true);
+            _service.EnableExtension("Other.Extension", false);
+
+            Assert.That(_service.EnabledExtensions, Is.EqualTo(SomeExtension));
+            Assert.That(_service.DisabledExtensions, Is.EqualTo(OtherExtension));
+        }
+
+        [Test]
+        public void TheLastRequestForAnExtensionIsKept()
+        {
+            _service.StartService();
+
+            _service.EnableExtension("Some.Extension", true);
+            _service.EnableExtension("Some.Extension", false);
+
+            Assert.That(_service.EnabledExtensions, Is.Empty);
+            Assert.That(_service.DisabledExtensions, Is.EqualTo(SomeExtension));
         }
 
         [Test]

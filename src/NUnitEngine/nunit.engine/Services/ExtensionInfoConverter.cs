@@ -29,13 +29,23 @@ namespace NUnit.Engine.Services
             Description = node.Description,
             Enabled = node.Enabled,
             Status = ToInfoStatus(node.Status),
-            Error = node.Exception is null ? null : $"{node.Exception.GetType().FullName}: {node.Exception.Message}",
+            Error = DescribeError(node.Exception),
             AssemblyPath = node.AssemblyPath,
             AssemblyVersion = node.AssemblyVersion,
             AssemblyTargetFramework = node.AssemblyTargetFramework,
             Properties = node.PropertyNames.ToDictionary(
                 name => name,
                 name => (IReadOnlyList<string>)node.GetValues(name).ToArray()),
+        };
+
+        // The message of an ExtensibilityException is written for the user, so its type adds
+        // nothing. If something else caused it, that is what the user needs to know.
+        private static string? DescribeError(Exception? exception) => exception switch
+        {
+            null => null,
+            ExtensibilityException { InnerException: null } => exception.Message,
+            ExtensibilityException => $"{exception.Message} {DescribeError(exception.InnerException)}",
+            _ => $"{exception.GetType().FullName}: {exception.Message}",
         };
 
         private static ExtensionInfoStatus ToInfoStatus(ExtensionStatus status) => status switch

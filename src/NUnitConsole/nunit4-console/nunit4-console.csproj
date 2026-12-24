@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <Content Include="..\..\..\nunit.ico" Link="nunit.ico" />
+    <Compile Include="..\..\NUnitEngine\nunit.engine\Services\ExtensionInfoConverter.cs" Link="ExtensionInfoConverter.cs" />
   </ItemGroup>
   
   <ItemGroup>

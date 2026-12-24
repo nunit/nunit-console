@@ -94,7 +94,26 @@ namespace NUnit.Engine.Runners
             // time, so that generated test cases keep the same ids.
             EnsureRandomSeeds(package, new Random().Next());
 
+            // Agents find their own extensions, so they need the same directories
+            // and the same requests to enable or disable extensions. Only settings with
+            // a value are added, so first remove any left by an earlier runner.
+            RemoveExtensionSettings(package);
+            package.AddExtensionSettings(
+                _extensionService.ExtensionDirectories,
+                _extensionService.EnabledExtensions,
+                _extensionService.DisabledExtensions);
+
             TestPackage = package;
+        }
+
+        private static void RemoveExtensionSettings(TestPackage package)
+        {
+            package.Settings.Remove(ExtensionSettings.ExtensionDirectories);
+            package.Settings.Remove(ExtensionSettings.EnabledExtensions);
+            package.Settings.Remove(ExtensionSettings.DisabledExtensions);
+
+            foreach (var subPackage in package.SubPackages)
+                RemoveExtensionSettings(subPackage);
         }
 
         // Gives every package that has no seed the seed of its nearest ancestor

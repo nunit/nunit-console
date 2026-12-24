@@ -102,10 +102,14 @@ namespace NUnit.ConsoleRunner
             if (RunningUnderTeamCity && IsExtensionInstalled(TEAMCITY_EVENT_LISTENER))
                 EnableExtension(TEAMCITY_EVENT_LISTENER);
 
-            // Disable extensions as requested by the user, ignoring any not installed
+            // Disable extensions as requested by the user. Every name is passed on, since
+            // the console can't always list the extensions agents host: it needs an installed
+            // agent that its own runtime can load. Names that match no extension are ignored.
             foreach (string typeName in options.DisableExtensions)
-                if (IsExtensionInstalled(typeName))
-                    DisableExtension(typeName);
+                DisableExtension(typeName);
+
+            // The list is a snapshot, so list again to show what was enabled or disabled.
+            _extensionList = null;
         }
 
         private static bool RunningUnderTeamCity =>
@@ -113,16 +117,36 @@ namespace NUnit.ConsoleRunner
 
         private bool IsExtensionInstalled(string typeName)
         {
-            foreach (var node in _extensionService.Extensions)
+            foreach (var node in ExtensionList.Extensions)
                 if (node.TypeName == typeName)
                     return true;
 
             return false;
         }
 
-        private void EnableExtension(string name) => _extensionService.EnableExtension(name, true);
+        // The extensions the console lists, including those hosted by agents.
+        // Building it reads an agent's assembly, so it is built only when needed.
+        private ExtensionListing ExtensionList => _extensionList ??=
+            new ExtensionListing(_extensionService, _engine.ExtensionDirectories, _enabledExtensions, _disabledExtensions);
 
-        private void DisableExtension(string name) => _extensionService.EnableExtension(name, false);
+        private ExtensionListing? _extensionList;
+
+        // The requests made to the engine, which passes them to agents. The
+        // listing applies them in the same way to the extensions agents host.
+        private readonly List<string> _enabledExtensions = new List<string>();
+        private readonly List<string> _disabledExtensions = new List<string>();
+
+        private void EnableExtension(string name)
+        {
+            _extensionService.EnableExtension(name, true);
+            _enabledExtensions.Add(name);
+        }
+
+        private void DisableExtension(string name)
+        {
+            _extensionService.EnableExtension(name, false);
+            _disabledExtensions.Add(name);
+        }
 
         /// <summary>
         /// Executes tests according to the provided command-line options.
@@ -448,15 +472,14 @@ namespace NUnit.ConsoleRunner
 
             _outWriter.WriteLine(ColorStyle.SectionHeader, "Installed Extensions");
 
-            if (_extensionService.ExtensionPoints is not null)
-                foreach (var ep in _extensionService.ExtensionPoints)
-                {
-                    _outWriter.WriteLabelLine(INDENT4 + "Extension Point: ", ep.Path);
-                    foreach (var node in ep.Extensions)
-                        DisplayExtension(node);
-                }
+            foreach (var ep in ExtensionList.ExtensionPoints)
+            {
+                _outWriter.WriteLabelLine(INDENT4 + "Extension Point: ", ep.Path);
+                foreach (var node in ep.Extensions)
+                    DisplayExtension(node);
+            }
 
-            var unknownExtensions = _extensionService.Extensions.Where(n => n.Status == ExtensionInfoStatus.Unknown).ToList();
+            var unknownExtensions = ExtensionList.Extensions.Where(n => n.Status == ExtensionInfoStatus.Unknown).ToList();
             if (unknownExtensions.Count > 0)
             {
                 _outWriter.WriteLine();
@@ -476,6 +499,12 @@ namespace NUnit.ConsoleRunner
 
             _outWriter.Write(INDENT8 + "Status: ");
             _outWriter.WriteLine(ColorStyle.Value, $"{extension.Status}, {(extension.Enabled ? "Enabled" : "Disabled")}");
+
+            if (extension.Status == ExtensionInfoStatus.Error && !string.IsNullOrEmpty(extension.Error))
+            {
+                _outWriter.Write(INDENT8 + "Error: ");
+                _outWriter.WriteLine(ColorStyle.Value, extension.Error);
+            }
 
             _outWriter.Write(INDENT8 + "Runtime: ");
             _outWriter.WriteLine(ColorStyle.Value, extension.AssemblyTargetFramework?.ToString() ?? "Unknown");

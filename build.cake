@@ -1,5 +1,5 @@
 // Load the recipe
-#load nuget:?package=NUnit.Cake.Recipe&version=2.0.0-beta.7
+#load nuget:?package=NUnit.Cake.Recipe&version=2.0.0-beta.8
 //Comment out above line and uncomment below for local tests of recipe changes
 //#load ../NUnit.Cake.Recipe/recipe/*.cake
 
@@ -19,6 +19,20 @@ BuildSettings.Initialize(
     solutionFile: "NUnitConsole.slnx",
     unitTestRunner: testSuiteRunner,
     exemptFiles: new[] { "Options.cs", "ProcessUtils.cs", "ProcessUtilsTests.cs", "CallerArgumentExpressionAttribute.cs" });
+
+// Installs the V2 driver where the usual extension search doesn't look, for the
+// package tests that find it through --extensionDirectory.
+Task("InstallV2DriverInExtensionDirectory")
+    .Description("Install the V2 driver for the extension directory package tests")
+    .Does(() =>
+    {
+        string directory = BuildSettings.ProjectDirectory + V2_DRIVER_EXTENSION_DIRECTORY;
+        CleanDirectory(directory);
+        KnownExtensions.NUnitV2Driver.NuGetPackage.Install(directory);
+    });
+
+BuildTasks.PackageTask.IsDependentOn("InstallV2DriverInExtensionDirectory");
+BuildTasks.PackageTestTask.IsDependentOn("InstallV2DriverInExtensionDirectory");
 
 foreach (string suite in new[] { "Unit", "Integration", "Acceptance", "PendingAcceptance" })
 {
@@ -184,10 +198,11 @@ public class IsolatedDotNetToolPackage : DotNetToolPackage
 
 // The chocolatey console runner holds the same assemblies as the NuGet runner, whose
 // package tests already cover them. Its own tests cover only what is specific to it:
-// one run per bundled agent, the x86 path and an extension installed from Chocolatey.
+// one run per bundled agent, the x86 path, an extension installed from Chocolatey and a
+// framework driver installed from Chocolatey, which the agent must find by its package prefix.
 static readonly string[] ChocolateyRunnerTests = {
     "Net462Test", "Net80Test", "Net90Test", "Net10Test", "Net11Test",
-    "Net462X86Test", "TeamCityListenerTest_Net462" };
+    "Net462X86Test", "TeamCityListenerTest_Net462", "V2FrameworkDriverTest" };
 
 // The chocolatey console runner has to follow special chocolatey conventions.
 PackageDefinition NUnitConsoleRunnerChocolateyPackage = new ChocolateyPackage(
@@ -221,20 +236,10 @@ PackageDefinition NUnitNetCoreConsoleRunnerChocolateyPackage = new NetCoreChocol
 BuildSettings.Packages.AddRange(new PackageDefinition[] {
     NUnitEnginePackage,
     NUnitConsoleRunnerNuGetPackage,
-    NUnitConsoleRunnerDotNetToolPackage
+    NUnitConsoleRunnerDotNetToolPackage,
+    NUnitConsoleRunnerChocolateyPackage,
+    NUnitNetCoreConsoleRunnerChocolateyPackage
 });
-
-// The Chocolatey runner depends on agent packages at versions that are on MyGet but
-// not yet on the Chocolatey community feed, so a copy published there could not be
-// installed. IsPublishToChocolateyEnabled only looks at the branch and the tag, so the
-// package is left out of the runs where it is true (tagged releases on main) and is
-// built, tested and pushed to MyGet in all others. Remove this condition once the
-// agents are on the community feed.
-if (!BuildSettings.IsPublishToChocolateyEnabled)
-{
-    BuildSettings.Packages.Add(NUnitConsoleRunnerChocolateyPackage);
-    BuildSettings.Packages.Add(NUnitNetCoreConsoleRunnerChocolateyPackage);
-}
 
 Task("BuildPackages")
     .Description("Just build packages, without installing or running package tests")

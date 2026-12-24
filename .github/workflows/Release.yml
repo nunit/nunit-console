@@ -39,9 +39,9 @@ jobs:
     name: Release
     runs-on: windows-latest
 
-    # No Chocolatey key yet: build.cake leaves the Chocolatey runner out of tagged
-    # releases, because the agent versions it depends on are on MyGet but not yet on
-    # the Chocolatey community feed. Once they are, remove that condition and add
+    # No Chocolatey key: for now the recipe doesn't push to chocolatey.org from a
+    # workflow. The packages are pushed by hand after the release (see RELEASING.md).
+    # When the recipe pushes them again, add
     # CHOCO_API_KEY: ${{ secrets.PUBLISH_CHOCOLATEY_ORG }} here.
     env:
       MYGET_API_KEY: ${{ secrets.PUBLISH_MYGET_ORG }}

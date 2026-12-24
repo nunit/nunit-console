@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>NUnit.Tests</RootNamespace>
+    <TargetFramework>net462</TargetFramework>
+    <OutputPath>../../../bin/$(Configuration)/testdata/nunit2.6.4</OutputPath>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" VersionOverride="2.6.4" />
+  </ItemGroup>
+
+</Project>
