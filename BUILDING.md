@@ -40,10 +40,9 @@ For development purposes, the usual commands to run are...
  * `build -t Package` to compile, create packages and test them.
  * `build -t Test -t Package` to compile, unit test and create and test packages.
 
-The modern console's dotnet tool package and framework-dependent ZIP share the
-same published payload. `build -t BuildPackages` creates both in `packages/`,
-and the normal package test exercises the extracted ZIP. The modern Chocolatey
-package uses the matching console files and installs its agents as dependencies.
+The modern Chocolatey package uses the console files directly from the dotnet
+tool NUPKG and installs its agents as dependencies. `build -t BuildPackages`
+creates the packages in `packages/`.
 
 ### Selecting development test suites
 

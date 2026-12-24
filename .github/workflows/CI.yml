@@ -69,5 +69,4 @@ jobs:
           name: Packages
           path: |
             packages/*.nupkg
-            packages/*.zip
             packages/results/

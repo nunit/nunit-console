@@ -7,7 +7,7 @@
 #load package-tests.cake
 #load KnownExtensions.cake
 #load test-suites.cake
-#load portable-console.cake
+#load netcore-chocolatey.cake
 
 var testSuiteRunner = new TestSuiteRunner();
 
@@ -106,19 +106,12 @@ var NUnitConsoleRunnerDotNetToolPackage = new IsolatedDotNetToolPackage(
             "nunit-netcore-console.dll", "nunit-netcore-console.dll.config", "nunit-netcore-console.exe",
             "nunit-netcore-console.runtimeconfig.json", "DotnetToolSettings.xml",
             "NUnit.Common.dll", "NUnit.Engine.Api.dll", "nunit.engine.dll",
-            "NUnit.Extensibility.Api.dll", "NUnit.Extensibility.dll", "TestCentric.Metadata.dll"),
-        HasDirectory(NETCORE_TOOL_DIR + "/launchers").WithFiles("nunit-netcore-console", "nunit-netcore-console.cmd")
+            "NUnit.Extensibility.Api.dll", "NUnit.Extensibility.dll", "TestCentric.Metadata.dll")
     }.Concat(KnownExtensions.BundledAgents.Select(agent =>
         HasDirectory($"{NETCORE_TOOL_DIR}/{agent.NuGetPackage.Id}/tools/agent").WithFile("nunit.agent.core.dll")))
     .ToArray(),
     testRunner: new ConsoleRunnerSelfTester(IsolatedDotNetToolPackage.InstallDirectory + "nunit-netcore-console.exe"),
-    tests: NetCoreRunnerTests.Append(new PackageTest(1, "PortableNet10Test")
-    {
-        Description = "Run the extracted framework-dependent console with its bundled .NET 10 agent",
-        Arguments = "testdata/net10.0/mock-assembly.dll",
-        ExpectedResult = new MockAssemblyExpectedResult(".NETCoreApp,Version=v10.0"),
-        TestRunner = new PortableConsoleTester()
-    }));
+    tests: NetCoreRunnerTests);
 
 // The recipe installs the dotnet tool in the same folder as the NuGet packages and keeps
 // the agents installed there as dependencies of NUnit.ConsoleRunner. The engine searches
@@ -167,7 +160,6 @@ public class IsolatedDotNetToolPackage : DotNetToolPackage
             return;
 
         base.BuildPackage();
-        PortableConsole.CreateArchive(PackageFilePath.ToString());
         _built = true;
     }
 
