@@ -236,20 +236,10 @@ PackageDefinition NUnitNetCoreConsoleRunnerChocolateyPackage = new NetCoreChocol
 BuildSettings.Packages.AddRange(new PackageDefinition[] {
     NUnitEnginePackage,
     NUnitConsoleRunnerNuGetPackage,
-    NUnitConsoleRunnerDotNetToolPackage
+    NUnitConsoleRunnerDotNetToolPackage,
+    NUnitConsoleRunnerChocolateyPackage,
+    NUnitNetCoreConsoleRunnerChocolateyPackage
 });
-
-// The Chocolatey runner depends on agent packages at versions that are on MyGet but
-// not yet on the Chocolatey community feed, so a copy published there could not be
-// installed. IsPublishToChocolateyEnabled only looks at the branch and the tag, so the
-// package is left out of the runs where it is true (tagged releases on main) and is
-// built, tested and pushed to MyGet in all others. Remove this condition once the
-// agents are on the community feed.
-if (!BuildSettings.IsPublishToChocolateyEnabled)
-{
-    BuildSettings.Packages.Add(NUnitConsoleRunnerChocolateyPackage);
-    BuildSettings.Packages.Add(NUnitNetCoreConsoleRunnerChocolateyPackage);
-}
 
 Task("BuildPackages")
     .Description("Just build packages, without installing or running package tests")
