@@ -122,7 +122,7 @@ namespace NUnit.Engine.Internal
             // same node, now with a parent element.
             bool wrap = wrapSingleNode && resultNodes.Count == 1 && resultNodes[0].ParentNode is XmlDocument;
             XmlNode combinedNode = wrap
-                ? resultNodes[0].OwnerDocument.CreateElement(elementName)
+                ? CreateElement(resultNodes[0].OwnerDocument, elementName)
                 : XmlHelper.CreateTopLevelElement(elementName);
             if (testType != null)
                 combinedNode.AddAttribute("type", testType);
@@ -226,6 +226,14 @@ namespace NUnit.Engine.Internal
             }
 
             return combinedNode;
+        }
+
+        // The name is parsed, as XmlHelper.CreateTopLevelElement does, so it may be followed by attributes.
+        private static XmlNode CreateElement(XmlDocument document, string elementName)
+        {
+            XmlDocumentFragment fragment = document.CreateDocumentFragment();
+            fragment.InnerXml = "<" + elementName + "/>";
+            return fragment.FirstChild;
         }
     }
 }

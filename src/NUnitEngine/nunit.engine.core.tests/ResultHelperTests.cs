@@ -32,6 +32,18 @@ namespace NUnit.Engine.Internal.Tests
         }
 
         [Test]
+        public void ElementNameOfAggregateMayBeFollowedByAttributes()
+        {
+            const string elementName = "test-run duration=\"0.5\"";
+            string expected = ResultHelper.Aggregate(elementName, "ID", "NAME", "FULLNAME", new[] { new TestEngineResult(treeText).Xml }).OuterXml;
+
+            TestEngineResult combined = new TestEngineResult(treeText).Aggregate(elementName, "ID", "NAME", "FULLNAME");
+
+            Assert.That(combined.Xml.OuterXml, Is.EqualTo(expected));
+            Assert.That(combined.Xml.Attributes["duration"].Value, Is.EqualTo("0.5"));
+        }
+
+        [Test]
         public void OneResultCanBeAggregatedTwice()
         {
             var result = new TestEngineResult(treeText);
