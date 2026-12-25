@@ -48,7 +48,7 @@ Various options have been removed or changed in some way.
 
 * The `--domain` option is no longer available.
 * The `--process` option has been removed. Use `--inprocess` in place of `--process=InProcess`. `--process=Multiple` is now always the default, and there is no replacement for `--process=Separate`, which could run several assemblies in one process. See [Running Tests in Process](#running-tests-in-process) below.
-* The `--framework` option now takes a target framework moniker (TFM), such as `net462` or `net8.0`. The older forms, such as `net-4.5`, `v4.0` or `mono-4.0`, are no longer accepted. To run tests under Mono, use the new `--mono` option.
+* The `--framework` option now takes a target framework moniker (TFM), such as `net462` or `net8.0`. The older forms, such as `net-4.5`, `v4.0` or `mono-4.0`, are no longer accepted. There is currently no option to run tests under Mono.
 * The `--testparam` option (short form `-tp`) and the deprecated `--params` option have been replaced by `--param` (short form `-p`).
 * The `--timeout` option has been changed to `--testCaseTimeout`.
 * Deprecated value `All` for the `--labels` option has been removed.
@@ -123,9 +123,11 @@ Many classes that were public in version 3 are now internal. Apart from creating
 ### Test Assemblies Are No Longer Kept Loaded
 Test assemblies are now loaded for each operation that needs them and released when it is complete, so that the files aren't locked between operations. The engine still keeps its description of the tests in memory until `Unload` is called. As a result:
 * Calling `Explore` after `Load` returns the tests already in memory, without loading the assemblies again. Use `Reload` to pick up any changes.
-* Calling `Run` always loads the assemblies again, even after `Load` or `Explore`.
+* Calling `Run` loads the assemblies again, even after `Load` or `Explore`.
 * Static initializers in the test assemblies are normally executed again each time the assemblies are loaded.
 * The `DisposeRunners` setting is obsolete and has no effect.
+
+There is one exception. When .NET tests are run in process, the assemblies stay loaded and the files stay locked until the program ends. Changes to the assemblies aren't picked up, and static initializers aren't executed again. See [nunit/NUnit.Agent.Core#25](https://github.com/nunit/NUnit.Agent.Core/issues/25). This doesn't apply to .NET Framework tests run in process, which are loaded in a separate `AppDomain`.
 
 ### Extension Service
 In order to better isolate `NUnit.Extensibility`, `IExtensionService` no longer uses types from the extensibility API:

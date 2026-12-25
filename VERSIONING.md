@@ -76,7 +76,7 @@ An agent that runs in a separate process also communicates with the engine by ex
 Adding a member to a `C# interface` doesn't affect code that only calls it, but it breaks any code that implements it. For that reason, it matters who is expected to implement an interface:
 
 - Some are implemented by extensions and agents, for example `IResultWriter`, `IFrameworkDriver` and `ITestAgent`. Adding a member to one of these is a MAJOR change.
-- Others are implemented only by the engine, for example `ITestEngine` and `ITestRunner`. Adding a member to one of these is a MINOR change.
+- Others are implemented only by the engine, for example `ITestEngine`, `ITestRunner` and `ITestAgentProvider`. Adding a member to one of these is a MINOR change.
 
 ### Assembly Version
 
