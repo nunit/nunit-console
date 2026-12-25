@@ -168,7 +168,6 @@ namespace NUnit.ConsoleRunner
         [TestCase("ListResolutionStats", "list-resolution-stats")]
         [TestCase("RunAsX86", "x86")]
         [TestCase("RunInProcess", "inprocess")]
-        [TestCase("RunUnderMono", "mono")]
         [TestCase("ShadowCopyFiles", "shadowcopy")]
         [TestCase(FrameworkPackageSettings.DebugTests, "debug")]
         [TestCase(FrameworkPackageSettings.PauseBeforeRun, "pause")]
@@ -343,6 +342,14 @@ namespace NUnit.ConsoleRunner
             ConsoleOptions options = ConsoleMocks.Options("-assembly:nunit.tests.dll");
             Assert.That(options.ErrorMessages.Count, Is.EqualTo(1));
             Assert.That(options.ErrorMessages[0], Is.EqualTo("Invalid argument: -assembly:nunit.tests.dll"));
+        }
+
+        [Test]
+        public void MonoOptionIsNotRecognized()
+        {
+            ConsoleOptions options = ConsoleMocks.Options("nunit.tests.dll", "--mono");
+            Assert.That(options.ErrorMessages, Has.Count.EqualTo(1));
+            Assert.That(options.ErrorMessages[0], Is.EqualTo("Invalid argument: --mono"));
         }
 
         [Test]
