@@ -8,7 +8,7 @@ Version 4.0 is a major release, and some changes may require you to update your 
 
 ## Highlights
 
-* **The .NET runner is now a full console runner.** It runs each test assembly in a separate process, using the same agents as the .NET Framework runner, and can run .NET Framework tests on Windows.
+* **The .NET runner is now a full console runner.** It runs each test assembly in a separate process, using the same agents as the .NET Framework runner, and can run .NET Framework tests on Windows. It now needs the .NET 10 runtime.
 * **Agents are now extensions.** You can add or remove support for a target framework without waiting for a new release of the console.
 * **More control from the command line.** New options limit the time taken by a run, shorten the report of tests not run, and run tests on the main thread.
 * **The engine is easier to build on.** The API is smaller and better defined, and is separate from the code we use to implement it.
@@ -19,14 +19,14 @@ Version 4.0 is a major release, and some changes may require you to update your 
 
 * **The .NET runner runs tests in separate processes.** Version 3 ran them all in the runner's own process. Options that need a separate process, such as `--agents`, are now available in both runners. ([#477](https://github.com/nunit/nunit-console/issues/477), [#1101](https://github.com/nunit/nunit-console/issues/1101))
 * **The .NET runner can run .NET Framework tests** on Windows. ([#465](https://github.com/nunit/nunit-console/issues/465))
-* **The .NET runner is available from Chocolatey** as `nunit-console-runner-netcore`, as well as being a dotnet tool. ([#2005](https://github.com/nunit/nunit-console/issues/2005))
+* **The .NET runner is available from Chocolatey** as `nunit-console-runner-netcore`, as well as being a dotnet tool. Both need the .NET 10 runtime. ([#2005](https://github.com/nunit/nunit-console/issues/2005))
 
 ### Command-Line Options
 
 * **`--testRunTimeout`** sets a time limit for the entire test run. ([#437](https://github.com/nunit/nunit-console/issues/437))
 * **`--omitignored`, `--omitexplicit` and `--omitnotrunreport`** leave out some or all of the report of tests not run. ([#431](https://github.com/nunit/nunit-console/issues/431))
 * **`--mainthread`** runs tests on the main thread. ([#1881](https://github.com/nunit/nunit-console/pull/1881))
-* **`--framework`** takes a target framework moniker, such as `net8.0`, and `--mono` runs tests under Mono. ([#1890](https://github.com/nunit/nunit-console/issues/1890))
+* **`--framework`** takes a target framework moniker, such as `net8.0`. ([#1890](https://github.com/nunit/nunit-console/issues/1890))
 * **`--list-resolution-stats`** shows how the assemblies your .NET tests depend on were found.
 
 ### Agents
@@ -48,11 +48,11 @@ Version 4.0 is a major release, and some changes may require you to update your 
 
 ## Enhancements
 
-* **Test assemblies aren't locked between operations,** so a custom runner no longer prevents you from rebuilding them. ([#1425](https://github.com/nunit/nunit-console/issues/1425))
+* **Test assemblies aren't locked between operations,** so a custom runner no longer prevents you from rebuilding them. The exception is .NET tests run in process, which stay loaded until the program ends. ([#1425](https://github.com/nunit/nunit-console/issues/1425))
 * **Internal trace logs warnings and errors by default,** and log files are created only when there is something to write. ([#1792](https://github.com/nunit/nunit-console/issues/1792), [#1815](https://github.com/nunit/nunit-console/issues/1815))
 * **`--explore` reports tests that aren't runnable,** with the reason. ([#658](https://github.com/nunit/nunit-console/issues/658))
 * **`--list-extensions` gives more information.** It shows the exact framework each extension targets, and the reason if one can't be used. ([#1866](https://github.com/nunit/nunit-console/issues/1866), [NUnit.Extensibility #23](https://github.com/nunit/NUnit.Extensibility/issues/23))
-* **`--debug-agent` is available in release builds,** along with a new `--debug-console` option. ([#1913](https://github.com/nunit/nunit-console/issues/1913))
+* **`--debug-agent` is available in release builds,** along with a new `--debug-console` option. They aren't shown by `--help`. ([#1913](https://github.com/nunit/nunit-console/issues/1913))
 * **Each agent has its own name,** so you can tell which one is running your tests. ([#877](https://github.com/nunit/nunit-console/issues/877))
 * **The indentation of console output is consistent.** ([#772](https://github.com/nunit/nunit-console/issues/772))
 * **.NET Remoting is no longer used** for communication with agents. ([#1660](https://github.com/nunit/nunit-console/issues/1660))
@@ -61,6 +61,7 @@ Version 4.0 is a major release, and some changes may require you to update your 
 ## Bugs
 
 * **Stopping a run now works for .NET tests.** Agents didn't receive the request while tests were running. ([#1187](https://github.com/nunit/nunit-console/issues/1187))
-* **Different versions of the engine API no longer conflict.** Its assembly version stays the same for all 4.x releases, and changes within 4.x only add to it. ([#826](https://github.com/nunit/nunit-console/issues/826))
+* **Different versions of the engine API no longer conflict.** Its assembly version stays the same for all 4.x releases, and changes between stable 4.x releases only add to it. ([#826](https://github.com/nunit/nunit-console/issues/826))
 * **Unloading and then loading tests in process** no longer causes a crash. ([#522](https://github.com/nunit/nunit-console/issues/522))
-* **The number of tests is now reported at the start of a run,** except when `--agents` is used. It was always 0 before. ([#441](https://github.com/nunit/nunit-console/issues/441))
+* **Test names containing characters that XML doesn't allow** now cause a clear error, rather than an invalid filter. ([#491](https://github.com/nunit/nunit-console/issues/491))
+* **The number of tests is now reported at the start of a run,** except when `--agents` is used. The console always reported 0 before. ([#441](https://github.com/nunit/nunit-console/issues/441))
