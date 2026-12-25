@@ -33,6 +33,11 @@ namespace NUnit.ConsoleRunner
 
         public void OnTestEvent(string report)
         {
+            // The final test-run event holds the result of every test, and most of
+            // the others display nothing: don't build a document for those.
+            if (!MayDisplay(report))
+                return;
+
             var doc = new XmlDocument();
             doc.LoadXml(report);
 
@@ -59,6 +64,29 @@ namespace NUnit.ConsoleRunner
                     break;
             }
         }
+
+        private bool MayDisplay(string report)
+        {
+            if (IsEvent(report, "start-test"))
+                return _displayBeforeTest;
+            if (IsEvent(report, "test-case"))
+                return _displayAfterTest || HasOutput(report);
+            if (IsEvent(report, "test-suite"))
+                return HasOutput(report);
+
+            return !IsEvent(report, "start-suite") && !IsEvent(report, "start-run") && !IsEvent(report, "test-run");
+        }
+
+        private static bool IsEvent(string report, string name)
+        {
+            int end = name.Length + 1;
+            return report.Length > end
+                && report[0] == '<'
+                && string.CompareOrdinal(report, 1, name, 0, name.Length) == 0
+                && (report[end] == '>' || report[end] == '/' || char.IsWhiteSpace(report[end]));
+        }
+
+        private static bool HasOutput(string report) => report.Contains("<output");
 
         private void TestStarted(XmlNode testResult)
         {
