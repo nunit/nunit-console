@@ -66,6 +66,32 @@ namespace NUnit.ConsoleRunner
             Assert.That(Output, Is.EqualTo(expected));
         }
 
+        // The rest of these events is not well-formed, so reading them as a document would throw.
+        [TestCase("<test-run id='0'><", "BeforeAndAfter")]
+        [TestCase("<start-run count='1'><", "BeforeAndAfter")]
+        [TestCase("<start-suite id='1'><", "BeforeAndAfter")]
+        [TestCase("<test-suite id='1'><", "BeforeAndAfter")]
+        [TestCase("<start-test id='1'><", "After")]
+        [TestCase("<test-case id='1'><", "Before")]
+        public void EventsThatDisplayNothingAreNotParsed(string report, string labels)
+        {
+            var handler = new TestEventHandler(_writer, labels);
+
+            Assert.That(() => handler.OnTestEvent(report), Throws.Nothing);
+            Assert.That(Output, Is.Empty);
+        }
+
+        [Test]
+        public void EventThatDoesNotStartWithItsElementIsDisplayed()
+        {
+            var handler = new TestEventHandler(_writer, "Before");
+
+            handler.OnTestEvent("<start-test fullname='SomeName'/>");
+            handler.OnTestEvent("\n<start-test fullname='OtherName'/>");
+
+            Assert.That(Output, Is.EqualTo($"=> SomeName{Environment.NewLine}=> OtherName{Environment.NewLine}"));
+        }
+
         private static readonly TestCaseData[] SingleEventData = new TestCaseData[]
         {
             // Start Events
