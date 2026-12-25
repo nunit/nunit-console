@@ -36,22 +36,35 @@ namespace NUnit.Engine.Runners
         {
             private readonly int _order;
 
-            public InProgressItem(int order, string name, XmlReader reader)
+            public InProgressItem(int order, string name, string report)
             {
                 _order = order;
                 Name = name;
-
-                var attributeCount = reader.AttributeCount;
-                Properties = new Dictionary<string, string>(attributeCount);
-                for (var i = 0; i < attributeCount; i++)
-                {
-                    reader.MoveToNextAttribute();
-                    Properties.Add(reader.Name, reader.Value);
-                }
+                Report = report;
             }
 
             public string Name { get; }
-            public Dictionary<string, string> Properties { get; }
+
+            /// <summary>
+            /// The start event itself. Its attributes are only needed when the item
+            /// never completes, so they are not read before that.
+            /// </summary>
+            public string Report { get; }
+
+            public Dictionary<string, string> ReadProperties()
+            {
+                using (var stringReader = new StringReader(Report))
+                using (var reader = XmlReader.Create(stringReader))
+                {
+                    reader.MoveToContent();
+
+                    var properties = new Dictionary<string, string>(reader.AttributeCount);
+                    while (reader.MoveToNextAttribute())
+                        properties.Add(reader.Name, reader.Value);
+
+                    return properties;
+                }
+            }
 
             public int CompareTo(InProgressItem other)
             {
@@ -98,13 +111,28 @@ namespace NUnit.Engine.Runners
                 toNotify.Sort();
 
                 foreach (var item in toNotify)
-                    listener.OnTestEvent(CreateNotification(item));
+                {
+                    string notification;
+                    try
+                    {
+                        notification = CreateNotification(item);
+                    }
+                    catch (XmlException)
+                    {
+                        // The start event was not well-formed, for instance because an older framework
+                        // wrote a control character in the name of the test. The others still count.
+                        continue;
+                    }
+
+                    listener.OnTestEvent(notification);
+                }
             }
         }
 
         private string CreateNotification(InProgressItem item)
         {
             _notificationBuilder.Length = 0;
+            var properties = item.ReadProperties();
 
             using (var stringWriter = new StringWriter(_notificationBuilder))
             {
@@ -114,11 +142,11 @@ namespace NUnit.Engine.Runners
                     writer.WriteStartElement(isSuite ? "test-suite" : "test-case");
 
                     if (isSuite)
-                        writer.WriteAttributeString("type", item.Properties["type"]);
+                        writer.WriteAttributeString("type", properties["type"]);
 
-                    writer.WriteAttributeString("id", item.Properties["id"]);
-                    writer.WriteAttributeString("name", item.Properties["name"]);
-                    writer.WriteAttributeString("fullname", item.Properties["fullname"]);
+                    writer.WriteAttributeString("id", properties["id"]);
+                    writer.WriteAttributeString("name", properties["name"]);
+                    writer.WriteAttributeString("fullname", properties["fullname"]);
                     writer.WriteAttributeString("result", "Failed");
                     writer.WriteAttributeString("label", "Cancelled");
 
@@ -137,34 +165,25 @@ namespace NUnit.Engine.Runners
 
         void ITestEventListener.OnTestEvent(string report)
         {
-            using (var stringReader = new StringReader(report))
-            using (var reader = XmlReader.Create(stringReader))
+            // The tracker sees every event of a run, so it reads only what it needs from each.
+            TestEventHeader.Read(report, out string name, out string id);
+
+            lock (_trackerLock)
             {
-                // go to starting point
-                reader.MoveToContent();
-
-                if (reader.NodeType != XmlNodeType.Element)
-                    throw new InvalidOperationException("Expected to find root element");
-
-                lock (_trackerLock)
+                switch (name)
                 {
-                    var name = reader.Name;
-                    switch (name)
-                    {
-                        case "start-test":
-                        case "start-suite":
-                            var item = new InProgressItem(_itemOrderNumberCounter++, name, reader);
-                            _itemsInProcess.Add(item.Properties["id"], item);
-                            break;
+                    case "start-test":
+                    case "start-suite":
+                        _itemsInProcess.Add(id, new InProgressItem(_itemOrderNumberCounter++, name, report));
+                        break;
 
-                        case "test-case":
-                        case "test-suite":
-                            RemoveItem(reader.GetAttribute("id"));
+                    case "test-case":
+                    case "test-suite":
+                        RemoveItem(id);
 
-                            if (_itemsInProcess.Count == 0)
-                                _allItemsComplete.Set();
-                            break;
-                    }
+                        if (_itemsInProcess.Count == 0)
+                            _allItemsComplete.Set();
+                        break;
                 }
             }
         }

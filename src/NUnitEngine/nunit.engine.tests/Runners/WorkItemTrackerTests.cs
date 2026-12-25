@@ -41,6 +41,39 @@ namespace NUnit.Engine.Runners.Tests
             Assert.That(_pendingNotices, Is.EqualTo(expectedNotices.Reports));
         }
 
+        [Test]
+        public void ReportOfIncompleteTestCaseKeepsEscapedNames()
+        {
+            _listener.OnTestEvent("<start-test id=\"7\" parentId=\"4\" name=\"T(&quot;a&lt;b&quot;)\" fullname=\"F.T(&quot;a&lt;b&quot;)\" type=\"TestMethod\" />");
+
+            _tracker.SendPendingTestCompletionEvents(this);
+
+            Assert.That(_pendingNotices, Is.EqualTo(new[]
+            {
+                "<test-case id=\"7\" name=\"T(&quot;a&lt;b&quot;)\" fullname=\"F.T(&quot;a&lt;b&quot;)\" result=\"Failed\" label=\"Cancelled\">" +
+                "<failure><message><![CDATA[Test run cancelled by user]]></message></failure></test-case>"
+            }));
+        }
+
+        [Test]
+        public void MalformedStartEventDoesNotPreventOtherReports()
+        {
+            // Frameworks before 3.14 write control characters in a test name as they are.
+            _listener.OnTestEvent(START_ASSEMBLY);
+            try
+            {
+                _listener.OnTestEvent("<start-test id=\"7\" parentId=\"1\" name=\"a\u001bb\" fullname=\"a\u001bb\" type=\"TestMethod\" />");
+            }
+            catch (System.Xml.XmlException)
+            {
+                // The framework logs an exception of its listener and goes on.
+            }
+
+            _tracker.SendPendingTestCompletionEvents(this);
+
+            Assert.That(_pendingNotices, Is.EqualTo(new[] { CANCEL_ASSEMBLY }));
+        }
+
         public class ReportSequence
         {
             public ReportSequence(params string[] reports)
