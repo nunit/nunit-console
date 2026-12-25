@@ -172,8 +172,6 @@ namespace NUnit.ConsoleRunner
 
         public string? RuntimeFramework { get; private set; }
 
-        public bool RunUnderMono { get; private set; }
-
         [MemberNotNullWhen(true, nameof(RuntimeFramework))]
         public bool RuntimeFrameworkSpecified
         {
@@ -398,9 +396,6 @@ namespace NUnit.ConsoleRunner
                     else
                         RuntimeFramework = tfm;
                 });
-
-            this.Add("mono", "Run tests using the Mono implementation of the .NET Framework.",
-                v => RunUnderMono = !string.IsNullOrEmpty(v));
 
             this.Add("x86", "Run tests in an x86 process on 64 bit systems",
                 v => RunAsX86 = !string.IsNullOrEmpty(v));

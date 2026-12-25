@@ -10,9 +10,15 @@ This versioning approach is, of course, what is known as "Semantic Versioning." 
 
 * What do we mean by a "published interface"?
 * What are the specific interfaces we will protect from incompatible (breaking) changes?
-* What degree of change is needed in each of those interface for it to be considered a breaking change?
+* What degree of change is needed in each of those interfaces for it to be considered a breaking change?
 
-The remainder of this document attempts to answer those questions. We start out with a set of definitions and then lay out specific considerations for the each of the **Console Runner** and **Engine** packages. In each case, examples of MAJOR, MINOR and PATCH level changes are given.
+The remainder of this document attempts to answer those questions. We start out with a set of definitions and then lay out specific considerations for each of the **Console Runner** and **Engine** packages. In each case, examples of MAJOR, MINOR and PATCH level changes are given.
+
+Our agents and extensions are released separately and have their own version numbers, but they follow the same principles.
+
+## Pre-release Versions
+
+Pre-release versions add a label and a number to the version, as in `4.0.0-beta.6` or `4.0.0-rc.1`. The guarantees described in this document apply to stable releases. Breaking changes may be made between one pre-release and the next.
 
 ## Definitions
 
@@ -36,13 +42,14 @@ The command-line is a _published interface_ as defined above. It is specified in
 
 - Complete removal of an option.
 - Changing the behavior of an option so that it no longer does what it was previously defined to do.
-- Removing the ability to run under a particular platform.
+- Removing the ability of the runner itself to run under a particular platform.
 
 ### Examples of MINOR Command-Line Changes
 
 - Adding a new option
 - Modifying the behavior of an option so it does the same thing better or more effectively or has added sub-options.
 - Adding support for running under a new platform
+- Changing the set of agents bundled with the runner. Users are free to install and uninstall agents at any time.
 
 ### Examples of PATCH Command-Line Changes
 
@@ -51,17 +58,41 @@ The command-line is a _published interface_ as defined above. It is specified in
 
 ## Engine APIs
 
-The **NUnit Engine** is intended to be used by third-party runners as well as our own **Console Runner**. Usage is through a defined API, which forms its _public interface_. That interface is entirely contained in the `nunit.engine.api` assembly. Types and methods included in other assemblies are not considered a part of the _published interface_. Direct creation and use of `nunit.engine`, `nunit.engine.core` or any other assemblies included in our packages is discouraged for that reason. See below for more about this.
+The **NUnit Engine** is intended to be used by third-party runners as well as our own **Console Runner**. Usage is through a defined API, which forms its _published interface_. That interface is contained in two assemblies:
+
+- `nunit.engine.api` is used by runners, agents and extensions.
+- `nunit.extensibility.api` contains the attributes used to define extensions.
+
+The one exception is the `TestEngine` class in `nunit.engine`. Runners create an instance of it and then use it through the `ITestEngine` interface.
+
+Types and methods included in any other assemblies are not considered a part of the _published interface_, even if they are public. This includes the `NUnit.Common`, `NUnit.Extensibility` and `NUnit.Agent.Core` packages, which we use to build our own software. We may change them at any time to suit our own needs.
+
+In particular, `NUnit.Agent.Core` is not required in order to create an agent. Our own agents use it, but third-party agents may be based entirely on the interfaces in `nunit.engine.api`.
+
+An agent that runs in a separate process also communicates with the engine by exchanging messages. We treat the format of those messages as part of the _published interface_, so that existing agents continue to work with later 4.x releases.
+
+### Interfaces Implemented by Others
+
+Adding a member to a `C# interface` doesn't affect code that only calls it, but it breaks any code that implements it. For that reason, it matters who is expected to implement an interface:
+
+- Some are implemented by extensions and agents, for example `IResultWriter`, `IFrameworkDriver` and `ITestAgent`. Adding a member to one of these is a MAJOR change.
+- Others are implemented only by the engine, for example `ITestEngine`, `ITestRunner` and `ITestAgentProvider`. Adding a member to one of these is a MINOR change.
+
+### Assembly Version
+
+The assembly version of `nunit.engine.api` changes only with a new MAJOR version. It remains 4.0.0.0 for all 4.x releases, so that extensions and agents built against one 4.x release can be used with later ones.
 
 ### Examples of MAJOR Api Changes
 
 - Removing a published interface.
 - Modifying an interface so that it breaks existing usage.
+- Adding a member to an interface that extensions or agents implement.
 
 ### Examples of MINOR Api Changes
 
 - Adding a new published interface and implementation.
 - Modifying an interface in a way which does __not__ break existing usage.
+- Adding a member to an interface that only the engine implements.
 - Modifying the implementation of an interface so it does the same thing better or more effectively.
 - Restoring an API or its implementation to the original behavior following an erroneous MINOR release.
 
@@ -74,8 +105,8 @@ The **NUnit Engine** is intended to be used by third-party runners as well as ou
 
 1. Access to Types and Methods through reflection, while possible, is not part of our supported API.
 
-2. As explained above, the existing `nunit.engine.api` assembly specifies the _entire_ published API for the **NUnit Engine**. Other guaranteed APIs may be added in the future, using the same `.api` naming convention.
+2. As explained above, the `.api` assemblies and the `TestEngine` class specify the _entire_ published API for the **NUnit Engine**. Other guaranteed APIs may be added in the future, using the same `.api` naming convention.
 
-3. Historically, NUnit has used public visibility for many Types and Methods, which were not actually part of the API. We are in the process of changing this approach to a more modern focus on limiting visibility.
+3. Before version 4, NUnit used public visibility for many Types and Methods, which were not actually part of the API. Most of these are now internal. Any that remain public are still not part of the API.
 
-4. Even in the case of non-breaking changes, as defined above, we will make a reasonable  effort to avoid negative impact on users.
+4. Even in the case of non-breaking changes, as defined above, we will make a reasonable effort to avoid negative impact on users.
