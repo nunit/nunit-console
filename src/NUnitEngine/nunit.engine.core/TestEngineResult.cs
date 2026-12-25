@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.Serialization;
 using System.Xml;
 using NUnit.Engine.Internal;
 
@@ -40,8 +41,7 @@ namespace NUnit.Engine
         /// <param name="xml">An XmlNode representing the result</param>
         public TestEngineResult(XmlNode xml)
         {
-            this._xmlNodes.Add(xml);
-            this._xmlText.Add(xml.OuterXml);
+            Add(xml);
         }
 
         /// <summary>
@@ -116,8 +116,20 @@ namespace NUnit.Engine
 
         public void Add(XmlNode xml)
         {
-            this._xmlText.Add(xml.OuterXml);
-            this._xmlNodes.Add(xml);
+            if (xml == null)
+                throw new ArgumentNullException(nameof(xml));
+
+            var nodes = XmlNodes; // nodes added as text so far, so that the lists stay in step
+            this._xmlText.Add(null); // written only if the result is serialized
+            nodes.Add(xml);
+        }
+
+        [OnSerializing]
+        private void WriteXmlText(StreamingContext context)
+        {
+            for (int i = 0; i < _xmlText.Count; i++)
+                if (_xmlText[i] == null)
+                    _xmlText[i] = _xmlNodes[i].OuterXml;
         }
     }
 }

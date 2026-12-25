@@ -31,7 +31,7 @@ namespace NUnit.Engine.Internal
         /// <returns>A TestEngineResult with a single top-level element.</returns>
         public static TestEngineResult Aggregate(this TestEngineResult result, string elementName, string suiteType, string id, string name, string fullName)
         {
-            return new TestEngineResult(Aggregate(elementName, suiteType, id, name, fullName, result.XmlNodes));
+            return new TestEngineResult(Aggregate(elementName, suiteType, id, name, fullName, result.XmlNodes, true));
         }
 
         /// <summary>
@@ -45,7 +45,7 @@ namespace NUnit.Engine.Internal
         /// <returns>A TestEngineResult with a single top-level element.</returns>
         public static TestEngineResult Aggregate(this TestEngineResult result, string elementName, string id, string name, string fullName)
         {
-            return new TestEngineResult(Aggregate(elementName, id, name, fullName, result.XmlNodes));
+            return new TestEngineResult(Aggregate(elementName, null, id, name, fullName, result.XmlNodes, true));
         }
 
         /// <summary>
@@ -112,7 +112,18 @@ namespace NUnit.Engine.Internal
         /// <returns>A single XmlNode containing the aggregated list of XmlNodes.</returns>
         public static XmlNode Aggregate(string elementName, string testType, string id, string name, string fullName, IList<XmlNode> resultNodes)
         {
-            XmlNode combinedNode = XmlHelper.CreateTopLevelElement(elementName);
+            return Aggregate(elementName, testType, id, name, fullName, resultNodes, false);
+        }
+
+        private static XmlNode Aggregate(string elementName, string testType, string id, string name, string fullName, IList<XmlNode> resultNodes, bool wrapSingleNode)
+        {
+            // A single result that is a document of its own is wrapped where it is, since a copy
+            // would be as large as the whole test tree. Whoever still holds the result sees the
+            // same node, now with a parent element.
+            bool wrap = wrapSingleNode && resultNodes.Count == 1 && resultNodes[0].ParentNode is XmlDocument;
+            XmlNode combinedNode = wrap
+                ? resultNodes[0].OwnerDocument.CreateElement(elementName)
+                : XmlHelper.CreateTopLevelElement(elementName);
             if (testType != null)
                 combinedNode.AddAttribute("type", testType);
             combinedNode.AddAttribute("id", id);
@@ -183,8 +194,15 @@ namespace NUnit.Engine.Internal
                     asserts += node.GetAttribute("asserts", 0);
                 }
 
-                XmlNode import = combinedNode.OwnerDocument.ImportNode(node, true);
-                combinedNode.AppendChild(import);
+                if (wrap)
+                {
+                    node.ParentNode.ReplaceChild(combinedNode, node);
+                    combinedNode.AppendChild(node);
+                }
+                else
+                {
+                    combinedNode.AppendChild(combinedNode.OwnerDocument.ImportNode(node, true));
+                }
             }
 
             combinedNode.AddAttribute("testcasecount", testcasecount.ToString());

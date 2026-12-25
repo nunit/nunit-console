@@ -11,12 +11,50 @@ namespace NUnit.Engine.Internal.Tests
         private const string resultText1 = "<test-assembly result=\"Passed\" total=\"23\" passed=\"23\" failed=\"0\" inconclusive=\"0\" skipped=\"0\" warnings=\"0\" asserts=\"40\" />";
         private const string resultText2 = "<test-assembly result=\"Failed\" total=\"42\" passed=\"31\" failed=\"3\" inconclusive=\"5\" skipped=\"2\" warnings=\"1\" asserts=\"53\" />";
 
+        private const string treeText = "<test-suite result=\"Failed\" testcasecount=\"2\" total=\"2\" passed=\"1\" failed=\"1\"><test-case id=\"1\"><output><![CDATA[a<b]]></output></test-case><test-case id=\"2\" /></test-suite>";
+
         private TestEngineResult result1;
         private TestEngineResult result2;
 
         private TestEngineResult[] twoResults;
 
         private XmlNode[] twoNodes;
+
+        [Test]
+        public void AggregateOfOneResultIsTheSameAsAggregateOfItsNode()
+        {
+            string expected = ResultHelper.Aggregate("test-run", "ID", "NAME", "FULLNAME", new[] { new TestEngineResult(treeText).Xml }).OuterXml;
+
+            TestEngineResult combined = new TestEngineResult(treeText).Aggregate("test-run", "ID", "NAME", "FULLNAME");
+
+            Assert.That(combined.Xml.OuterXml, Is.EqualTo(expected));
+            Assert.That(combined.Xml.OwnerDocument.DocumentElement, Is.SameAs(combined.Xml));
+        }
+
+        [Test]
+        public void OneResultCanBeAggregatedTwice()
+        {
+            var result = new TestEngineResult(treeText);
+
+            string first = result.Aggregate("test-run", "ID", "NAME", "FULLNAME").Xml.OuterXml;
+            TestEngineResult second = result.Aggregate("test-run", "ID", "NAME", "FULLNAME");
+
+            Assert.That(second.Xml.OuterXml, Is.EqualTo(first));
+            Assert.That(result.Xml.OuterXml, Is.EqualTo(treeText));
+        }
+
+        [Test]
+        public void NestedAggregatesOfOneResult()
+        {
+            TestEngineResult combined = new TestEngineResult(treeText)
+                .Aggregate("test-suite", "Project", "ID1", "P", "P")
+                .Aggregate("test-run", "ID2", "R", "R");
+
+            Assert.That(combined.Xml.Name, Is.EqualTo("test-run"));
+            Assert.That(combined.Xml.FirstChild.Attributes["type"].Value, Is.EqualTo("Project"));
+            Assert.That(combined.Xml.FirstChild.FirstChild.OuterXml, Is.EqualTo(treeText));
+            Assert.That(combined.Xml.Attributes["failed"].Value, Is.EqualTo("1"));
+        }
 
         [SetUp]
         public void SetUp()
