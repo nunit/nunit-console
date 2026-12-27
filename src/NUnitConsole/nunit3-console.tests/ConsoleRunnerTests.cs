@@ -38,6 +38,26 @@ namespace NUnit.ConsoleRunner.Tests
             Assert.That(ex, Has.Message.EqualTo("The path specified in --result TestResult.xml could not be written to"));
         }
 
+        [TestCase(new[] { "mock-assembly.dll" }, new[] { "TestResult.xml" })]
+        [TestCase(new[] { "mock-assembly.dll", "--result=a.xml", "--result=b.xml" }, new[] { "a.xml", "b.xml" })]
+        [TestCase(new[] { "mock-assembly.dll", "--noresult" }, new string[0])]
+        [TestCase(new[] { "mock-assembly.dll", "--noresult", "--result=a.xml" }, new string[0])]
+        public void ResultFilesAreSavedUnlessNoResultIsSpecified(string[] args, string[] expectedFiles)
+        {
+            var resultNode = new XmlDocument();
+            resultNode.LoadXml("<test-run result='Passed' total='0' passed='0' failed='0' warnings='0' inconclusive='0' skipped='0' asserts='0' " +
+                "start-time='2026-01-01 00:00:00Z' end-time='2026-01-01 00:00:01Z' duration='1' />");
+            var runner = Substitute.For<ITestRunner>();
+            runner.Run(null, null).ReturnsForAnyArgs(resultNode.DocumentElement);
+            _testEngine.GetRunner(null).ReturnsForAnyArgs(runner);
+            _testEngine.Services.GetService<ITestFilterService>().GetTestFilterBuilder().Returns(new TestFilterBuilder());
+
+            new ConsoleRunner(_testEngine, ConsoleMocks.Options(args), new ColorConsoleWriter()).Execute();
+
+            var savedFiles = ((FakeResultService)_resultService).SavedFiles.ConvertAll(Path.GetFileName);
+            Assert.That(savedFiles, Is.EqualTo(expectedFiles));
+        }
+
         [Test]
         public void ThrowsRequiredExtensionExceptionWhenTeamcityOptionIsSpecifiedButNotAvailable()
         {
@@ -60,6 +80,8 @@ namespace NUnit.ConsoleRunner.Tests
     internal class FakeResultService : Service, IResultService
     {
         public bool ThrowsUnauthorizedAccessException;
+
+        public List<string> SavedFiles { get; } = new List<string>();
 
         public string[] Formats
         {
@@ -91,7 +113,7 @@ namespace NUnit.ConsoleRunner.Tests
 
             public void WriteResultFile(XmlNode resultNode, string outputPath)
             {
-                throw new System.NotImplementedException();
+                _service.SavedFiles.Add(outputPath);
             }
 
             public void WriteResultFile(XmlNode resultNode, TextWriter writer)
