@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.Serialization;
 using System.Xml;
 using NUnit.Engine.Internal;
 
@@ -10,9 +11,10 @@ namespace NUnit.Engine
 {
     /// <summary>
     /// Wrapper class for the xml-formatted results produced
-    /// by the test engine for most operations. The XML is
-    /// stored as a string in order to allow serialization
-    /// and actual XmlNodes are created on demand.
+    /// by the test engine for most operations. A result may
+    /// be given as text or as an XmlNode. The XmlNode of a
+    /// text is created on demand. The text of an XmlNode is
+    /// only written when the result is serialized.
     /// 
     /// In principal, there should only be one XmlNode in
     /// a result. However, as work progresses, there may
@@ -40,8 +42,7 @@ namespace NUnit.Engine
         /// <param name="xml">An XmlNode representing the result</param>
         public TestEngineResult(XmlNode xml)
         {
-            this._xmlNodes.Add(xml);
-            this._xmlText.Add(xml.OuterXml);
+            Add(xml);
         }
 
         /// <summary>
@@ -116,8 +117,20 @@ namespace NUnit.Engine
 
         public void Add(XmlNode xml)
         {
-            this._xmlText.Add(xml.OuterXml);
-            this._xmlNodes.Add(xml);
+            if (xml == null)
+                throw new ArgumentNullException(nameof(xml));
+
+            var nodes = XmlNodes; // nodes added as text so far, so that the lists stay in step
+            this._xmlText.Add(null); // written only if the result is serialized
+            nodes.Add(xml);
+        }
+
+        [OnSerializing]
+        private void WriteXmlText(StreamingContext context)
+        {
+            for (int i = 0; i < _xmlText.Count; i++)
+                if (_xmlText[i] == null)
+                    _xmlText[i] = _xmlNodes[i].OuterXml;
         }
     }
 }

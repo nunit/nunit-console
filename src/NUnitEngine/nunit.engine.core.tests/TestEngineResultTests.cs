@@ -43,5 +43,43 @@ namespace NUnit.Engine.Tests
             Assert.That(result.IsSingle, Is.True);
             Assert.That(result.Xml.OuterXml, Is.EqualTo(xmlText));
         }
+
+        [Test]
+        public void ResultsAddedAsTextAndAsNodesStayInOrder()
+        {
+            XmlNode node = XmlHelper.CreateTopLevelElement("second");
+
+            var result = new TestEngineResult("<first />");
+            result.Add(node);
+            result.Add("<third />");
+
+            Assert.That(result.IsSingle, Is.False);
+            Assert.That(result.XmlNodes, Has.Count.EqualTo(3));
+            Assert.That(result.XmlNodes[0].Name, Is.EqualTo("first"));
+            Assert.That(result.XmlNodes[1], Is.SameAs(node));
+            Assert.That(result.XmlNodes[2].Name, Is.EqualTo("third"));
+        }
+
+#if NETFRAMEWORK
+        [Test]
+        public void ResultCreatedFromXmlNodeIsSerialized()
+        {
+            XmlNode node = XmlHelper.CreateTopLevelElement("second");
+            var result = new TestEngineResult("<first />");
+            result.Add(node);
+
+            var formatter = new System.Runtime.Serialization.Formatters.Binary.BinaryFormatter();
+            using (var stream = new System.IO.MemoryStream())
+            {
+                formatter.Serialize(stream, result);
+                stream.Position = 0;
+                var copy = (TestEngineResult)formatter.Deserialize(stream);
+
+                Assert.That(copy.XmlNodes, Has.Count.EqualTo(2));
+                Assert.That(copy.XmlNodes[0].OuterXml, Is.EqualTo("<first />"));
+                Assert.That(copy.XmlNodes[1].OuterXml, Is.EqualTo("<second />"));
+            }
+        }
+#endif
     }
 }
