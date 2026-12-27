@@ -26,6 +26,11 @@
         "CSharpIsNullAnalyzer"
       ],
       "ignoreUnstable": false
+    },
+    {
+      "description": "These projects use old package versions on purpose",
+      "matchFileNames": ["src/TestData/**"],
+      "enabled": false
     }
   ]
 }
