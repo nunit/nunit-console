@@ -1,6 +1,7 @@
 // Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -26,6 +27,11 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         {
             _tcpListener = new TcpListener(IPAddress.Loopback, port);
         }
+
+        /// <summary>
+        /// Gets or sets the time in milliseconds a client has to identify itself after connecting.
+        /// </summary>
+        public int IdTimeout { get; set; } = 30000;
 
         public IPEndPoint EndPoint => (IPEndPoint)_tcpListener.LocalEndpoint;
 
@@ -62,51 +68,69 @@ namespace NUnit.Engine.Communication.Transports.Tcp
                 try
                 {
                     var clientSocket = _tcpListener.AcceptSocket();
-                    if (clientSocket.Connected)
+                    log.Debug($"Connection from {clientSocket.RemoteEndPoint}");
+
+                    // Use a separate thread, so that a client that doesn't identify itself can't hold up the others
+                    var clientThread = new Thread(() => HandleConnection(clientSocket))
                     {
-                        // Upon connection, remote agent must immediately send its Id as identification.
-                        // Guid is sent as a raw byte array, without any preceding length specified.
-                        byte[] bytes = ReadBytes(clientSocket, GUID_BUFFER_SIZE);
-
-                        Guid id = new Guid(bytes);
-                        ClientConnected?.Invoke(clientSocket, id);
-                    }
+                        Name = "TCPClientThread",
+                        IsBackground = true
+                    };
+                    clientThread.Start();
                 }
-                catch
+                catch (Exception exception)
                 {
-                    // Two possibilities:
-                    //   1. We were trying to stop the socket
-                    //   2. The connection was dropped due to some external event
-                    // In either case, we stop the socket and wait a while
-                    _tcpListener.Stop();
-
                     // If we were trying to stop, that's all
                     if (!_running)
                         return;
 
-                    // Otherwise, wait and try to restart it. An exception here is simply logged
+                    // Keep the listener open. Agents that were already started only know the current port.
+                    log.Error($"Failed to accept a connection: {exception}");
                     Thread.Sleep(500);
-                    try
-                    {
-                        _tcpListener.Start();
-                    }
-                    catch (Exception exception)
-                    {
-                        log.Error($"Unable to restart listener socket: {exception}");
-                    }
                 }
             }
         }
 
-        private static byte[] ReadBytes(Socket clientSocket, int numBytes)
+        private void HandleConnection(Socket clientSocket)
         {
-            var buf = new byte[numBytes];
+            try
+            {
+                // Upon connection, remote agent must immediately send its Id as identification.
+                // Guid is sent as a raw byte array, without any preceding length specified.
+                var id = new Guid(ReadBytes(clientSocket, GUID_BUFFER_SIZE, IdTimeout));
+
+                // From now on, there may be a long wait between messages
+                clientSocket.ReceiveTimeout = 0;
+
+                if (!_running)
+                    throw new InvalidOperationException("The server has stopped.");
+
+                ClientConnected?.Invoke(clientSocket, id);
+                log.Debug($"Accepted connection from agent {id:B}");
+            }
+            catch (Exception exception)
+            {
+                log.Warning($"Rejected a connection: {exception.Message}");
+                clientSocket.Close();
+            }
+        }
+
+        private static byte[] ReadBytes(Socket clientSocket, int numBytes, int timeout)
+        {
             var bytes = new byte[numBytes];
+            var elapsed = Stopwatch.StartNew();
             int count = 0;
             while (count < numBytes)
             {
-                int n = clientSocket.Receive(buf);
-                Array.Copy(buf, 0, bytes, count, n);
+                int remaining = timeout - (int)elapsed.ElapsedMilliseconds;
+                if (remaining <= 0)
+                    throw new TimeoutException("The client did not identify itself in time.");
+
+                clientSocket.ReceiveTimeout = remaining;
+                int n = clientSocket.Receive(bytes, count, numBytes - count, SocketFlags.None);
+                if (n == 0)
+                    throw new InvalidOperationException("The client disconnected without identifying itself.");
+
                 count += n;
             }
 

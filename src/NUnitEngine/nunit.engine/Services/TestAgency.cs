@@ -37,6 +37,10 @@ namespace NUnit.Engine.Services
         internal virtual string RemotingUrl => _remotingTransport.ServerUrl;
         internal virtual string TcpEndPoint => _tcpTransport.ServerUrl;
 
+        // Limit in elapsed time, for an agent that uses no processor time because it's
+        // unable to connect. Virtual to allow tests to use a shorter time.
+        internal virtual int AgentConnectionTimeout => 120000; // 2 minutes
+
         public TestAgency()
         {
             var uri = "TestAgency-" + Guid.NewGuid();
@@ -72,9 +76,10 @@ namespace NUnit.Engine.Services
             }
 
             var agentId = Guid.NewGuid();
-            var agentProcess = new AgentProcess(this, package, agentId);
+            var agentProcess = CreateAgentProcess(package, agentId);
 
-            agentProcess.Exited += (sender, e) => OnAgentExit((Process)sender, agentId);
+            EventHandler onExited = (sender, e) => OnAgentExit((Process)sender, agentId);
+            agentProcess.Exited += onExited;
 
             agentProcess.Start();
             log.Debug("Launched Agent process {0} - see nunit-agent_{0}.log", agentProcess.Id);
@@ -93,8 +98,11 @@ namespace NUnit.Engine.Services
             int waitTime = debug ? DEBUG_TIMEOUT : NORMAL_TIMEOUT;
 
             // Wait for agent registration based on the agent actually getting processor time to avoid falling over
-            // under process starvation.
-            while (waitTime > agentProcess.TotalProcessorTime.TotalMilliseconds && !agentProcess.HasExited)
+            // under process starvation. An idle agent gets almost none, so there's also a limit on elapsed time,
+            // except when debugging, where the user decides how long it takes.
+            var elapsed = Stopwatch.StartNew();
+            while (waitTime > agentProcess.TotalProcessorTime.TotalMilliseconds && !agentProcess.HasExited
+                && (debug || AgentConnectionTimeout > elapsed.ElapsedMilliseconds))
             {
                 Thread.Sleep(pollTime);
 
@@ -106,7 +114,40 @@ namespace NUnit.Engine.Services
                 }
             }
 
-            return null;
+            if (agentProcess.HasExited)
+                return null;
+
+            string message = "Unable to acquire remote process agent. The agent process started but did not connect " +
+                $"to the engine within {elapsed.Elapsed.TotalSeconds:F0} seconds.";
+            log.Error(message);
+
+            // OnAgentExit throws if the exit code isn't zero, which would end the
+            // whole run rather than reporting an error for this package.
+            agentProcess.Exited -= onExited;
+            _agentStore.MarkTerminated(agentId);
+            StopAgentProcess(agentProcess);
+
+            throw new NUnitEngineException(message);
+        }
+
+        private static void StopAgentProcess(Process process)
+        {
+            try
+            {
+                process.Kill();
+                process.WaitForExit(5000);
+            }
+            catch (Exception ex)
+            {
+                // It may have ended by itself in the meantime
+                log.Warning($"Unable to stop the agent process: {ex.Message}");
+            }
+        }
+
+        // Virtual to allow tests to substitute another process
+        internal virtual Process CreateAgentProcess(TestPackage package, Guid agentId)
+        {
+            return new AgentProcess(this, package, agentId);
         }
 
         internal bool IsAgentProcessActive(Guid agentId, out Process process)
