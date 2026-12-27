@@ -22,6 +22,8 @@ namespace NUnit.Engine.Runners
                 ReadWithXmlReader(report, out name, out id);
         }
 
+        // The scan does not validate the event. It stops at the id, so malformed text after that
+        // is accepted.
         private static bool TryScan(string report, out string name, out string id)
         {
             name = null;
@@ -55,7 +57,7 @@ namespace NUnit.Engine.Runners
                 if (pos >= report.Length || report[pos] != '=')
                     return false;
                 pos = SkipWhiteSpace(report, pos + 1);
-                if (pos >= report.Length || report[pos] != '"' && report[pos] != '\'')
+                if (pos >= report.Length || (report[pos] != '"' && report[pos] != '\''))
                     return false;
 
                 int valueStart = pos + 1;

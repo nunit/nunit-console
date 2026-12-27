@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Xml;
+using NUnit.Engine.Internal;
 
 namespace NUnit.Engine.Runners
 {
@@ -36,12 +37,15 @@ namespace NUnit.Engine.Runners
         {
             private readonly int _order;
 
-            public InProgressItem(int order, string name, string report)
+            public InProgressItem(int order, string id, string name, string report)
             {
                 _order = order;
+                Id = id;
                 Name = name;
                 Report = report;
             }
+
+            public string Id { get; }
 
             public string Name { get; }
 
@@ -72,6 +76,8 @@ namespace NUnit.Engine.Runners
                 return _order.CompareTo(other._order) * -1;
             }
         }
+
+        private static readonly Logger log = InternalTrace.GetLogger(typeof(WorkItemTracker));
 
         // items are keyed by id
         private readonly Dictionary<string, InProgressItem> _itemsInProcess = new Dictionary<string, InProgressItem>();
@@ -117,10 +123,11 @@ namespace NUnit.Engine.Runners
                     {
                         notification = CreateNotification(item);
                     }
-                    catch (XmlException)
+                    catch (XmlException ex)
                     {
-                        // The start event was not well-formed, for instance because an older framework
-                        // wrote a control character in the name of the test. The others still count.
+                        // The start event was not well-formed, for instance because a framework before
+                        // 4.0 wrote a control character in the name of the test. The others still count.
+                        log.Warning("Cancellation of item {0} is not reported, its {1} event is not well-formed: {2}", item.Id, item.Name, ex.Message);
                         continue;
                     }
 
@@ -174,12 +181,14 @@ namespace NUnit.Engine.Runners
                 {
                     case "start-test":
                     case "start-suite":
-                        _itemsInProcess.Add(id, new InProgressItem(_itemOrderNumberCounter++, name, report));
+                        if (id != null) // without an id, its completion could not be recognized
+                            _itemsInProcess.Add(id, new InProgressItem(_itemOrderNumberCounter++, id, name, report));
                         break;
 
                     case "test-case":
                     case "test-suite":
-                        RemoveItem(id);
+                        if (id != null)
+                            RemoveItem(id);
 
                         if (_itemsInProcess.Count == 0)
                             _allItemsComplete.Set();
