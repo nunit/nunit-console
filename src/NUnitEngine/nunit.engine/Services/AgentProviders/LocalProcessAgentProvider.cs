@@ -42,6 +42,10 @@ namespace NUnit.Engine.Services
 
         internal virtual string TcpEndPoint => _tcpTransport.ServerUrl;
 
+        // Limit in elapsed time, for an agent that uses no processor time because it's
+        // unable to connect. Virtual to allow tests to use a shorter time.
+        internal virtual int AgentConnectionTimeout => 120000; // 2 minutes
+
         public LocalProcessAgentProvider()
             : this("TestAgency", 0)
         {
@@ -195,8 +199,12 @@ namespace NUnit.Engine.Services
             int waitTime = debug ? DEBUG_TIMEOUT : NORMAL_TIMEOUT;
 
             // Wait for agent registration based on the agent actually getting processor time to avoid falling over
-            // under process starvation.
-            while (!agentProcess.HasExited && waitTime > agentProcess.TotalProcessorTime.TotalMilliseconds) // ???
+            // under process starvation. An idle agent gets almost none, so there's also a limit on elapsed time,
+            // except when debugging, where the user decides how long it takes.
+            var elapsed = Stopwatch.StartNew();
+            while (!agentProcess.HasExited
+                && waitTime > agentProcess.TotalProcessorTime.TotalMilliseconds // ???
+                && (debug || AgentConnectionTimeout > elapsed.ElapsedMilliseconds))
             {
                 if (_agentStore.IsReady(agentId, out var agent))
                 {
@@ -210,6 +218,12 @@ namespace NUnit.Engine.Services
             var msg = "Unable to acquire remote process agent";
             if (agentProcess.HasExited)
                 msg += $" (exit code {agentProcess.ExitCode}). {GetAgentExitMessage(agentProcess.ExitCode)}";
+            else
+            {
+                msg += $". The agent process started but did not connect to the engine within {elapsed.Elapsed.TotalSeconds:F0} seconds.";
+                log.Error(msg);
+                TerminateAgent(agentId);
+            }
 
             throw new NUnitEngineException(msg);
         }
