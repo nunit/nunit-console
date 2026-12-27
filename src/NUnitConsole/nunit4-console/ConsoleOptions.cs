@@ -416,7 +416,7 @@ namespace NUnit.ConsoleRunner
             this.Add("skipnontestassemblies", "Skip any non-test assemblies specified, without error.",
                 v => SkipNonTestAssemblies = !string.IsNullOrEmpty(v));
 
-            this.Add("agents=", "Specify the maximum {NUMBER} of test assembly agents to run at one time. If not specified, there is no limit. See note below.",
+            this.Add("agents=", "Specify the maximum {NUMBER} of test assembly agents to run at one time. If not specified, the limit is the number of processors. See note below.",
                 v => _maxAgents = parser.RequiredInt(v, "--agents"));
 
             this.Add("debug", "Launch debugger to debug tests.",

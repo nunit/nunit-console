@@ -64,6 +64,19 @@ namespace NUnit.Engine.Runners
             Assert.That(new AggregatingTestRunner(_serviceContext, package, _processorCount).LevelOfParallelism, Is.EqualTo(1));
         }
 
+        [Test]
+        public void LevelOfParallelismDefaultsToProcessorCount()
+        {
+            var assemblies = new List<string>();
+            for (int i = 0; i <= Environment.ProcessorCount; i++)
+                assemblies.Add($"test{i}.dll");
+
+            // Create the runner in the same way as the TestRunnerFactory, without specifying a processor count
+            var runner = new AggregatingTestRunner(_serviceContext, new TestPackage(assemblies));
+
+            Assert.That(runner.LevelOfParallelism, Is.EqualTo(Environment.ProcessorCount));
+        }
+
         [TestCase(1, 0, 1)]
         [TestCase(1, 1, 1)]
         [TestCase(3, 0, 3)]

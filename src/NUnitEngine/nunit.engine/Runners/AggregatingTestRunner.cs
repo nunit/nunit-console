@@ -73,7 +73,7 @@ namespace NUnit.Engine.Runners
         {
             Guard.ArgumentValid(TestRunnerFactory is not null, "TestRunnerFactory service not available", nameof(services));
 
-            _processorCount = processorCount;
+            _processorCount = processorCount > 0 ? processorCount : Environment.ProcessorCount;
         }
 
         /// <summary>
