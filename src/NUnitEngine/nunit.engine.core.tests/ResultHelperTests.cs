@@ -25,10 +25,12 @@ namespace NUnit.Engine.Internal.Tests
         {
             string expected = ResultHelper.Aggregate("test-run", "ID", "NAME", "FULLNAME", new[] { new TestEngineResult(treeText).Xml }).OuterXml;
 
-            TestEngineResult combined = new TestEngineResult(treeText).Aggregate("test-run", "ID", "NAME", "FULLNAME");
+            var result = new TestEngineResult(treeText);
+            TestEngineResult combined = result.Aggregate("test-run", "ID", "NAME", "FULLNAME");
 
             Assert.That(combined.Xml.OuterXml, Is.EqualTo(expected));
             Assert.That(combined.Xml.OwnerDocument.DocumentElement, Is.SameAs(combined.Xml));
+            Assert.That(combined.Xml.FirstChild, Is.SameAs(result.Xml), "The result should not be copied");
         }
 
         [Test]
@@ -58,13 +60,15 @@ namespace NUnit.Engine.Internal.Tests
         [Test]
         public void NestedAggregatesOfOneResult()
         {
-            TestEngineResult combined = new TestEngineResult(treeText)
+            var result = new TestEngineResult(treeText);
+            TestEngineResult combined = result
                 .Aggregate("test-suite", "Project", "ID1", "P", "P")
                 .Aggregate("test-run", "ID2", "R", "R");
 
             Assert.That(combined.Xml.Name, Is.EqualTo("test-run"));
             Assert.That(combined.Xml.FirstChild.Attributes["type"].Value, Is.EqualTo("Project"));
             Assert.That(combined.Xml.FirstChild.FirstChild.OuterXml, Is.EqualTo(treeText));
+            Assert.That(combined.Xml.FirstChild.FirstChild, Is.SameAs(result.Xml), "The result should not be copied");
             Assert.That(combined.Xml.Attributes["failed"].Value, Is.EqualTo("1"));
         }
 

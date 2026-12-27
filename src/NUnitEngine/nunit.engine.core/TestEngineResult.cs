@@ -11,9 +11,10 @@ namespace NUnit.Engine
 {
     /// <summary>
     /// Wrapper class for the xml-formatted results produced
-    /// by the test engine for most operations. The XML is
-    /// stored as a string in order to allow serialization
-    /// and actual XmlNodes are created on demand.
+    /// by the test engine for most operations. A result may
+    /// be given as text or as an XmlNode. The XmlNode of a
+    /// text is created on demand. The text of an XmlNode is
+    /// only written when the result is serialized.
     /// 
     /// In principal, there should only be one XmlNode in
     /// a result. However, as work progresses, there may

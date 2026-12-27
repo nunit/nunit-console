@@ -29,6 +29,11 @@ namespace NUnit.Engine.Internal
         /// <param name="name">The name of the <see cref="TestEngineResult"/>.</param>
         /// <param name="fullName">The full name of the <see cref="TestEngineResult"/>.</param>
         /// <returns>A TestEngineResult with a single top-level element.</returns>
+        /// <remarks>
+        /// The nodes are copied, except a single node that is the root of its document. That node is
+        /// moved under the new element instead, so <paramref name="result"/> is changed: it shares the
+        /// node with the returned result, and the node now has a parent.
+        /// </remarks>
         public static TestEngineResult Aggregate(this TestEngineResult result, string elementName, string suiteType, string id, string name, string fullName)
         {
             return new TestEngineResult(Aggregate(elementName, suiteType, id, name, fullName, result.XmlNodes, true));
@@ -43,6 +48,11 @@ namespace NUnit.Engine.Internal
         /// <param name="name">The name of the <see cref="TestEngineResult"/>.</param>
         /// <param name="fullName">The full name of the <see cref="TestEngineResult"/>.</param>
         /// <returns>A TestEngineResult with a single top-level element.</returns>
+        /// <remarks>
+        /// The nodes are copied, except a single node that is the root of its document. That node is
+        /// moved under the new element instead, so <paramref name="result"/> is changed: it shares the
+        /// node with the returned result, and the node now has a parent.
+        /// </remarks>
         public static TestEngineResult Aggregate(this TestEngineResult result, string elementName, string id, string name, string fullName)
         {
             return new TestEngineResult(Aggregate(elementName, null, id, name, fullName, result.XmlNodes, true));
