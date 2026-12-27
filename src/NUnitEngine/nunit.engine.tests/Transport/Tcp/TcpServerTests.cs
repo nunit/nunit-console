@@ -142,6 +142,83 @@ namespace NUnit.Engine.Communication.Transports.Tcp
             Assert.That(_acceptedSocket.ReceiveTimeout, Is.EqualTo(0), "The time limit should only apply to the id");
         }
 
+        [TestCase(0)]
+        [TestCase(5)]
+        public void StoppingDisconnectsClientsThatHaveNotSentTheirId(int bytesSent)
+        {
+            var client = ConnectWithPartialId(bytesSent);
+
+            _server.Stop();
+
+            Assert.That(IsDisconnected(client), "The client is still connected");
+            Assert.That(_acceptedIds, Is.Empty);
+        }
+
+        [Test]
+        public void StoppingDoesNotDisconnectAcceptedClients()
+        {
+            var id = Guid.NewGuid();
+            var client = Connect();
+            client.Client.Send(id.ToByteArray());
+            AssertAccepted(id);
+
+            _server.Stop();
+
+            _acceptedSocket.Send(new byte[] { 42 });
+            client.ReceiveTimeout = TIMEOUT;
+            var buffer = new byte[1];
+            Assert.That(client.Client.Receive(buffer), Is.EqualTo(1));
+            Assert.That(buffer[0], Is.EqualTo(42));
+        }
+
+        [Test]
+        public void ClientFromBeforeARestartIsNotAccepted()
+        {
+            var client = ConnectWithPartialId(5);
+
+            _server.Stop();
+            _server.Start();
+            _endPoint = _server.EndPoint;
+
+            try
+            {
+                client.Client.Send(new byte[11]);
+            }
+            catch (SocketException)
+            {
+                // Expected if the client already knows it's disconnected
+            }
+
+            Assert.That(_acceptedIds.TryTake(out _, 1000), Is.False, "The old client was accepted");
+            AssertNextClientIsAccepted();
+        }
+
+        private TcpClient ConnectWithPartialId(int bytesSent)
+        {
+            var client = Connect();
+            if (bytesSent > 0)
+                client.Client.Send(new byte[bytesSent]);
+
+            // Clients are taken in order, so the server has the first one once it accepts the next
+            AssertNextClientIsAccepted();
+
+            return client;
+        }
+
+        private static bool IsDisconnected(TcpClient client)
+        {
+            client.ReceiveTimeout = TIMEOUT;
+
+            try
+            {
+                return client.Client.Receive(new byte[1]) == 0;
+            }
+            catch (SocketException ex)
+            {
+                return ex.SocketErrorCode == SocketError.ConnectionReset;
+            }
+        }
+
         private void AssertNextClientIsAccepted()
         {
             var id = Guid.NewGuid();
