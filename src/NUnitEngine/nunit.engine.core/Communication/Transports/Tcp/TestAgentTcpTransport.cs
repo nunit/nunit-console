@@ -1,5 +1,6 @@
 // Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
+using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -25,6 +26,8 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         private string _agencyUrl;
         private Socket _clientSocket;
         private ITestEngineRunner _runner;
+        private volatile bool _isRunning;
+        private readonly object _sendLock = new object();
         private XmlSerializer _testPackageSerializer = new XmlSerializer(typeof(TestPackage));
 
         public TestAgentTcpTransport(RemoteTestAgent agent, string serverUrl)
@@ -65,6 +68,7 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         public void Stop()
         {
             Agent.StopSignal.Set();
+            _clientSocket?.Close();
         }
 
         public ITestEngineRunner CreateRunner(TestPackage package)
@@ -74,67 +78,184 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         private void CommandLoop()
         {
-            bool keepRunning = true;
             var socketReader = new SocketReader(_clientSocket, new BinarySerializationProtocol());
 
-            while (keepRunning)
+            try
             {
-                var command = socketReader.GetNextMessage();
-
-                switch (command.Code)
+                while (true)
                 {
-                    case MessageCode.CreateRunner:
-                        var package = new TestPackage().FromXml(command.Data);
-                        _runner = CreateRunner(package);
-                        break;
-                    case MessageCode.LoadCommand:
-                        SendResult(_runner.Load().Xml.OuterXml);
-                        break;
-                    case MessageCode.ReloadCommand:
-                        SendResult(_runner.Reload().Xml.OuterXml);
-                        break;
-                    case MessageCode.UnloadCommand:
-                        _runner.Unload();
-                        break;
-                    case MessageCode.ExploreCommand:
-                        var filter = new TestFilter(command.Data);
-                        SendResult(_runner.Explore(filter).Xml.OuterXml);
-                        break;
-                    case MessageCode.CountCasesCommand:
-                        filter = new TestFilter(command.Data);
-                        SendResult(_runner.CountTestCases(filter).ToString());
-                        break;
-                    case MessageCode.RunCommand:
-                        filter = new TestFilter(command.Data);
-                        SendResult(_runner.Run(this, filter).Xml.OuterXml);
+                    var command = socketReader.GetNextMessage();
+
+                    if (command.Code == MessageCode.StopAgent)
                         break;
 
-                    case MessageCode.RunAsyncCommand:
-                        filter = new TestFilter(command.Data);
-                        _runner.RunAsync(this, filter);
+                    // The runner can only be stopped while it's running tests
+                    if (_isRunning && command.Code != MessageCode.RequestStopCommand && command.Code != MessageCode.ForcedStopCommand)
+                    {
+                        log.Error($"Stopping because {command.Code} was received while running tests");
                         break;
+                    }
 
-                    case MessageCode.StopAgent:
-                        keepRunning = false;
-                        break;
+                    ExecuteCommand(command);
                 }
             }
-
-            Stop();
+            catch (Exception ex)
+            {
+                // Without a connection, there's nothing more for the agent to do
+                if (!Agent.WaitForStop(0))
+                    log.Error("Lost the connection to the engine. {0}", ExceptionHelper.BuildMessageAndStackTrace(ex));
+            }
+            finally
+            {
+                Stop();
+            }
         }
 
-        private void SendResult(string result)
+        private void ExecuteCommand(TestEngineMessage command)
         {
-            var resultMessage = new TestEngineMessage(MessageCode.CommandResult, result);
-            var bytes = new BinarySerializationProtocol().Encode(resultMessage);
-            _clientSocket.Send(bytes);
+            switch (command.Code)
+            {
+                case MessageCode.CreateRunner:
+                    SendResultOf(() =>
+                    {
+                        _runner = CreateRunner(new TestPackage().FromXml(command.Data));
+                        return null;
+                    });
+                    break;
+
+                case MessageCode.LoadCommand:
+                    SendResultOf(() => _runner.Load().Xml.OuterXml);
+                    break;
+
+                case MessageCode.ReloadCommand:
+                    SendResultOf(() => _runner.Reload().Xml.OuterXml);
+                    break;
+
+                case MessageCode.UnloadCommand:
+                    SendResultOf(() =>
+                    {
+                        _runner.Unload();
+                        return null;
+                    });
+                    break;
+
+                case MessageCode.ExploreCommand:
+                    SendResultOf(() => _runner.Explore(new TestFilter(command.Data)).Xml.OuterXml);
+                    break;
+
+                case MessageCode.CountCasesCommand:
+                    SendResultOf(() => _runner.CountTestCases(new TestFilter(command.Data)).ToString());
+                    break;
+
+                case MessageCode.RunCommand:
+                    StartRun(new TestFilter(command.Data));
+                    break;
+
+                case MessageCode.RunAsyncCommand:
+                    _runner.RunAsync(this, new TestFilter(command.Data));
+                    break;
+
+                case MessageCode.RequestStopCommand:
+                    StopRun(() => _runner.RequestStop());
+                    break;
+
+                case MessageCode.ForcedStopCommand:
+                    StopRun(() => _runner.ForcedStop());
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Run the tests on a separate thread, so that requests to stop can be received.
+        /// </summary>
+        private void StartRun(TestFilter filter)
+        {
+            _isRunning = true;
+
+            var runThread = new Thread(() =>
+            {
+                try
+                {
+                    SendResultOf(() =>
+                    {
+                        try
+                        {
+                            return _runner.Run(this, filter).Xml.OuterXml;
+                        }
+                        finally
+                        {
+                            // The engine may send another command as soon as it has the result
+                            _isRunning = false;
+                        }
+                    });
+                }
+                catch (Exception ex)
+                {
+                    log.Error("Unable to send the result of the run. {0}", ExceptionHelper.BuildMessageAndStackTrace(ex));
+                    Stop();
+                }
+            })
+            {
+                Name = "RunThread",
+                IsBackground = true
+            };
+            runThread.Start();
+        }
+
+        private void StopRun(Action stop)
+        {
+            // If the run has already finished, there's nothing to stop
+            if (!_isRunning)
+                return;
+
+            try
+            {
+                stop();
+            }
+            catch (Exception ex)
+            {
+                // The engine doesn't wait for a reply
+                log.Error("Failed to stop the run. {0}", ExceptionHelper.BuildMessageAndStackTrace(ex));
+            }
+        }
+
+        /// <summary>
+        /// Send the result of a command or, if it throws, the error.
+        /// </summary>
+        private void SendResultOf(Func<string> command)
+        {
+            TestEngineMessage reply;
+
+            try
+            {
+                reply = new TestEngineMessage(MessageCode.CommandResult, command());
+            }
+            catch (Exception ex)
+            {
+                log.Error("Command failed. {0}", ExceptionHelper.BuildMessageAndStackTrace(ex));
+                reply = new TestEngineMessage(MessageCode.CommandError,
+                    ExceptionHelper.BuildMessage(ex) + Environment.NewLine + ExceptionHelper.BuildMessageAndStackTrace(ex));
+            }
+
+            SendMessage(reply);
         }
 
         public void OnTestEvent(string report)
         {
-            var progressMessage = new TestEngineMessage(MessageCode.ProgressReport, report);
-            var bytes = new BinarySerializationProtocol().Encode(progressMessage);
-            _clientSocket.Send(bytes);
+            SendMessage(new TestEngineMessage(MessageCode.ProgressReport, report));
+        }
+
+        private void SendMessage(TestEngineMessage message)
+        {
+            var bytes = new BinarySerializationProtocol().Encode(message);
+
+            // Tests running in parallel may report events at the same time
+            lock (_sendLock)
+            {
+                int sent = 0;
+                while (sent < bytes.Length)
+                    sent += _clientSocket.Send(bytes, sent, bytes.Length - sent, SocketFlags.None);
+            }
         }
     }
 }

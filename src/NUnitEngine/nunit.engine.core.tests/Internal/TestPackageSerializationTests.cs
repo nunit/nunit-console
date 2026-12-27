@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 
@@ -68,6 +69,40 @@ namespace NUnit.Engine.Internal
             Assert.That(xml, Is.EqualTo(TEST_PACKAGE_XML));
             var package = new TestPackage().FromXml(xml);
             ComparePackages(package, TEST_PACKAGE);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        [TestCase(42)]
+        [TestCase(-1)]
+        [TestCase("42")]
+        [TestCase("True")]
+        [TestCase("")]
+        [TestCase("<&\"\n;")]
+        public void SettingKeepsItsTypeAndValue(object value)
+        {
+            var package = new TestPackage(ASSEMBLY_1);
+            package.AddSetting("setting", value);
+
+            var newPackage = new TestPackage().FromXml(package.ToXml());
+
+            Assert.That(newPackage.Settings["setting"], Is.TypeOf(value.GetType()).And.EqualTo(value));
+        }
+
+        [Test]
+        public void DictionarySettingIsPreserved()
+        {
+            var parameters = new Dictionary<string, string> { { "x", "1;2" }, { "a name", "<&\"\n" }, { "empty", "" } };
+            var package = new TestPackage(new string[] { ASSEMBLY_1, ASSEMBLY_2 });
+            package.AddSetting("before", 1);
+            package.AddSetting("parameters", parameters);
+            package.AddSetting("none", new Dictionary<string, string>());
+            package.AddSetting("after", "text");
+
+            var newPackage = new TestPackage().FromXml(package.ToXml());
+
+            ComparePackages(newPackage, package);
+            Assert.That(newPackage.SubPackages[1].Settings["parameters"], Is.InstanceOf<IDictionary<string, string>>());
         }
 
         private void ComparePackages(TestPackage newPackage, TestPackage oldPackage)
