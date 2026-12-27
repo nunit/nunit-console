@@ -41,6 +41,55 @@ namespace NUnit.Engine.Runners.Tests
             Assert.That(_pendingNotices, Is.EqualTo(expectedNotices.Reports));
         }
 
+        [Test]
+        public void ReportOfIncompleteTestCaseKeepsEscapedNames()
+        {
+            _listener.OnTestEvent("<start-test id=\"7\" parentId=\"4\" name=\"T(&quot;a&lt;b&quot;)\" fullname=\"F.T(&quot;a&lt;b&quot;)\" type=\"TestMethod\" />");
+
+            _tracker.SendPendingTestCompletionEvents(this);
+
+            Assert.That(_pendingNotices, Is.EqualTo(new[]
+            {
+                "<test-case id=\"7\" name=\"T(&quot;a&lt;b&quot;)\" fullname=\"F.T(&quot;a&lt;b&quot;)\" result=\"Failed\" label=\"Cancelled\">" +
+                "<failure><message><![CDATA[Test run cancelled by user]]></message></failure></test-case>"
+            }));
+        }
+
+        [Test]
+        public void MalformedStartEventDoesNotPreventOtherReports()
+        {
+            _listener.OnTestEvent(START_ASSEMBLY);
+            _listener.OnTestEvent(MALFORMED_START_TEST);
+
+            _tracker.SendPendingTestCompletionEvents(this);
+
+            Assert.That(_pendingNotices, Is.EqualTo(new[] { CANCEL_ASSEMBLY }));
+        }
+
+        [Test]
+        public void ItemWithMalformedStartEventIsRemovedWhenItCompletes()
+        {
+            _listener.OnTestEvent(START_ASSEMBLY);
+            _listener.OnTestEvent(MALFORMED_START_TEST);
+            _listener.OnTestEvent(END_ASSEMBLY);
+            Assert.That(_tracker.WaitForCompletion(0), Is.False, "The test case is still in progress");
+
+            _listener.OnTestEvent("<test-case id=\"7\" result=\"Passed\" />");
+            Assert.That(_tracker.WaitForCompletion(0), Is.True, "The test case has completed");
+        }
+
+        [Test]
+        public void EventsWithoutAnIdAreIgnored()
+        {
+            _listener.OnTestEvent(START_ASSEMBLY);
+            _listener.OnTestEvent("<start-test name=\"T\" fullname=\"T\" type=\"TestMethod\" />");
+            _listener.OnTestEvent("<test-case name=\"T\" fullname=\"T\" result=\"Passed\" />");
+
+            _tracker.SendPendingTestCompletionEvents(this);
+
+            Assert.That(_pendingNotices, Is.EqualTo(new[] { CANCEL_ASSEMBLY }));
+        }
+
         public class ReportSequence
         {
             public ReportSequence(params string[] reports)
@@ -64,6 +113,9 @@ namespace NUnit.Engine.Runners.Tests
         const string START_NS_2 = "<start-suite type=\"TestSuite\" id=\"3\" name=\"Tests\" fullname=\"My.Tests\" />";
         const string START_FIXTURE_1 = "<start-suite type=\"TestFixture\" id=\"4\" name=\"Fixture1\" fullname=\"My.Tests.Fixture1\" />";
         const string START_FIXTURE_2 = "<start-suite type=\"TestFixture\" id=\"5\" name=\"Fixture2\" fullname=\"My.Tests.Fixture2\" />";
+
+        // Frameworks before 4.0 write control characters in a test name as they are.
+        const string MALFORMED_START_TEST = "<start-test id=\"7\" parentId=\"1\" name=\"a\u001bb\" fullname=\"a\u001bb\" type=\"TestMethod\" />";
 
         static readonly string END_ASSEMBLY = START_ASSEMBLY.Replace("start-suite", "test-suite");
         static readonly string END_NS_1 = START_NS_1.Replace("start-suite", "test-suite");
