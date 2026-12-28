@@ -266,12 +266,13 @@ namespace NUnit.ConsoleRunner
                 var reporter = new ResultReporter(result, writer, _options);
                 reporter.ReportResults();
 
-                foreach (var spec in _options.ResultOutputSpecifications)
-                {
-                    var outputPath = Path.Combine(_workDirectory, spec.OutputPath);
-                    GetResultWriter(spec).WriteResultFile(result, outputPath);
-                    writer.WriteLine("Results ({0}) saved as {1}", spec.Format, spec.OutputPath);
-                }
+                if (!_options.NoResult)
+                    foreach (var spec in _options.ResultOutputSpecifications)
+                    {
+                        var outputPath = Path.Combine(_workDirectory, spec.OutputPath);
+                        GetResultWriter(spec).WriteResultFile(result, outputPath);
+                        writer.WriteLine("Results ({0}) saved as {1}", spec.Format, spec.OutputPath);
+                    }
 
                 if (engineException != null)
                 {
