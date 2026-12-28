@@ -94,6 +94,55 @@ namespace NUnit.Engine.Services
             _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
         }
 
+        [TestCase(".NETFramework,Version=v4.6.2", ".NETCoreApp,Version=v10.0")]
+        [TestCase(".NETCoreApp,Version=v8.0", ".NETFramework,Version=v4.6.2")]
+        [TestCase(".NETCoreApp,Version=v11.0", ".NETCoreApp,Version=v10.0")]
+        [TestCase(".NETFramework,Version=v4.6.2", ".NETFramework,Version=v3.5")]
+        public void IncompatibleRequestedFrameworkIsRejectedBeforeAcquiringAgent(string image, string requested)
+        {
+            SetRequestedFramework(image, requested);
+            _providerA.GetAgentsForPackage(_package).Returns(_providerA.AvailableAgents);
+
+            Assert.That(_agency.IsAgentAvailable(_package), Is.False);
+            Assert.That(_agency.GetAgentsForPackage(_package), Is.Empty);
+            Assert.That(() => _agency.GetAgent(_package), Throws.InvalidOperationException
+                .With.Message.Contains(requested).And.Message.Contains(image));
+            _providerA.DidNotReceiveWithAnyArgs().GetAgent(default!);
+            _providerB.DidNotReceiveWithAnyArgs().GetAgent(default!);
+        }
+
+        [TestCase(".NETCoreApp,Version=v5.0", ".NETCoreApp,Version=v8.0")]
+        [TestCase(".NETCoreApp,Version=v8.0", ".NETCoreApp,Version=v10.0")]
+        [TestCase(".NETFramework,Version=v2.0", ".NETFramework,Version=v4.6.2")]
+        [TestCase(".NETFramework,Version=v3.5", ".NETFramework,Version=v4.6.2")]
+        [TestCase(".NETFramework,Version=v4.8", ".NETFramework,Version=v4.6.2")]
+        public void CompatibleRequestedFrameworkAllowsAgentSelection(string image, string requested)
+        {
+            SetRequestedFramework(image, requested);
+
+            Assert.That(_agency.IsAgentAvailable(_package), Is.True);
+            Assert.That(_agency.GetAgent(_package), Is.SameAs(_agentA));
+        }
+
+        [Test]
+        public void LegacyImageRuntimeWithoutTargetFrameworkAllowsFrameworkFourAgent()
+        {
+            const string requested = ".NETFramework,Version=v4.6.2";
+            _package.ApplySetting(SettingDefinitions.ImageRuntimeVersion.WithValue("2.0.50727"), false);
+            _package.ApplySetting(SettingDefinitions.RequestedFrameworkName.WithValue(requested), false);
+            _package.ApplySetting(SettingDefinitions.TargetFrameworkName.WithValue(requested), false);
+
+            Assert.That(_agency.IsAgentAvailable(_package), Is.True);
+            Assert.That(_agency.GetAgent(_package), Is.SameAs(_agentA));
+        }
+
+        private void SetRequestedFramework(string image, string requested)
+        {
+            _package.ApplySetting(SettingDefinitions.ImageTargetFrameworkName.WithValue(image), false);
+            _package.ApplySetting(SettingDefinitions.RequestedFrameworkName.WithValue(requested), false);
+            _package.ApplySetting(SettingDefinitions.TargetFrameworkName.WithValue(requested), false);
+        }
+
         [Test]
         public void GetAgent_FrameworkPackageCanUseRemoteProvider()
         {

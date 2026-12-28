@@ -1,5 +1,7 @@
 // Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
+using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.Versioning;
 using NUnit.Common;
 using NUnit.Framework;
@@ -59,6 +61,27 @@ namespace NUnit.Engine.Services
             Assert.That(() => service.SelectRuntimeFramework(package),
                 Throws.TypeOf<NUnitEngineException>().With.Message.Contains("Requested framework is not available"));
             Assert.That(package.Settings.GetValueOrDefault(SettingDefinitions.TargetFrameworkName), Is.Empty);
+        }
+
+        /// <summary>An available explicit target is retained even when the assembly's own runtime is absent.</summary>
+        [TestCase(false), TestCase(true)]
+        public void MissingAssemblyRuntimeDoesNotReplaceAvailableExplicitTarget(bool x86)
+        {
+            using var service = Service(".NETCoreApp,Version=v10.0");
+            string fieldName = x86 ? "_availableX86Runtimes" : "_availableRuntimes";
+            var runtimes = (List<RuntimeFramework>)typeof(RuntimeFrameworkService)
+                .GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(service)!;
+            runtimes.Add(new RuntimeFramework(".NETCoreApp,Version=v8.0"));
+            runtimes.Add(new RuntimeFramework(".NETCoreApp,Version=v10.0"));
+            var package = Package(".NETCoreApp,Version=v5.0", x86);
+            package.AddSetting(SettingDefinitions.RequestedRuntimeFramework.WithValue("net8.0"), false);
+
+            Assert.That(service.IsAvailable("net5.0", x86), Is.False);
+            service.SelectRuntimeFramework(package);
+
+            Assert.That(package.Settings.GetValueOrDefault(SettingDefinitions.RequestedFrameworkName), Is.EqualTo(".NETCoreApp,Version=v8.0"));
+            Assert.That(package.Settings.GetValueOrDefault(SettingDefinitions.TargetFrameworkName), Is.EqualTo(".NETCoreApp,Version=v8.0"));
+            Assert.That(package.Settings.GetValueOrDefault(SettingDefinitions.ImageTargetFrameworkName), Is.EqualTo(".NETCoreApp,Version=v5.0"));
         }
 
         private static string Select(string current, string target, bool x86)

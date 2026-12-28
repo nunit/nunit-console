@@ -112,6 +112,9 @@ namespace NUnit.Engine.Services
                 var frameworkName = requestedFramework.FrameworkName.ToString();
                 package.ApplySetting(SettingDefinitions.RequestedFrameworkName.WithValue(frameworkName), false);
                 package.ApplySetting(SettingDefinitions.TargetFrameworkName.WithValue(frameworkName), false);
+
+                // The user's choice takes precedence over the framework the assembly targets.
+                return;
             }
 
             log.Debug($"No specific framework requested for {package.Name}");
@@ -168,6 +171,50 @@ namespace NUnit.Engine.Services
             package.ApplySetting(SettingDefinitions.TargetFrameworkName.WithValue(targetFramework.FrameworkName.ToString()), false);
 
             log.Debug($"Test will use {targetFramework} for {package.Name}");
+        }
+
+        /// <summary>
+        /// Returns a diagnostic if an explicitly requested framework cannot run the
+        /// assembly's own target. Automatic runtime selection and packages without
+        /// managed image metadata are handled by the existing selection paths.
+        /// </summary>
+        internal static string? GetRequestedFrameworkDiagnostic(TestPackage package)
+        {
+            string requestedName = package.Settings.GetValueOrDefault(SettingDefinitions.RequestedFrameworkName);
+            if (string.IsNullOrEmpty(requestedName))
+                return null;
+
+            string imageName = package.Settings.GetValueOrDefault(SettingDefinitions.ImageTargetFrameworkName);
+            if (string.IsNullOrEmpty(imageName))
+            {
+                string imageRuntime = package.Settings.GetValueOrDefault(SettingDefinitions.ImageRuntimeVersion);
+                if (string.IsNullOrEmpty(imageRuntime))
+                    return null;
+
+                var version = new Version(imageRuntime);
+                imageName = new FrameworkName(FrameworkIdentifiers.NetFramework, new Version(version.Major, version.Minor)).FullName;
+            }
+
+            var image = new FrameworkName(imageName);
+            var requested = new FrameworkName(requestedName);
+
+            // The runner factory supplies the diagnostic for unmanaged or unsupported images.
+            if (image.Identifier != FrameworkIdentifiers.NetFramework && image.Identifier != FrameworkIdentifiers.NetCoreApp)
+                return null;
+
+            if (requested.Identifier == image.Identifier)
+            {
+                // Framework 4.x versions are in-place updates of the same CLR.
+                // Its agent also supports managed assemblies built for Framework 2.0 through 3.5.
+                if (image.Identifier == FrameworkIdentifiers.NetFramework && requested.Version.Major == 4 &&
+                    image.Version.Major >= 2 && image.Version.Major <= 4)
+                    return null;
+
+                if (new RuntimeFramework(requested).Supports(new RuntimeFramework(image)))
+                    return null;
+            }
+
+            return $"Requested framework '{requestedName}' cannot run assembly '{package.Name}', which targets '{imageName}'.";
         }
 
         public override void StartService()

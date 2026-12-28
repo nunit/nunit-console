@@ -69,6 +69,22 @@ namespace NUnit.Engine.Services
         }
 
         [Test]
+        public void RequestedFrameworkTakesPrecedenceOverImageTarget()
+        {
+            Assume.That(_runtimeService!.IsAvailable("net10.0", false));
+            var assemblyPath = Path.GetFullPath("testdata/net8.0/mock-assembly.dll");
+            Assert.That(File.Exists(assemblyPath), Is.True);
+            var package = new TestPackage(assemblyPath).SubPackages[0];
+            package.AddSetting(SettingDefinitions.RequestedRuntimeFramework.WithValue("net10.0"), false);
+
+            _runtimeService.SelectRuntimeFramework(package);
+
+            Assert.That(package.Settings.GetValueOrDefault(SettingDefinitions.RequestedFrameworkName), Is.EqualTo(".NETCoreApp,Version=v10.0"));
+            Assert.That(package.Settings.GetValueOrDefault(SettingDefinitions.TargetFrameworkName), Is.EqualTo(".NETCoreApp,Version=v10.0"));
+            Assert.That(package.Settings.GetValueOrDefault(SettingDefinitions.ImageTargetFrameworkName), Is.EqualTo(".NETCoreApp,Version=v8.0"));
+        }
+
+        [Test]
         public void CanGetCurrentFramework()
         {
             var framework = _runtimeService?.CurrentFramework as RuntimeFramework;

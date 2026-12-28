@@ -358,7 +358,7 @@ namespace NUnit.Engine.Services
         /// </summary>
         internal static bool CanCreateAgent(ExtensionNode node, TestPackage package)
         {
-            if (!node.Enabled)
+            if (!node.Enabled || RuntimeFrameworkService.GetRequestedFrameworkDiagnostic(package) is not null)
                 return false;
 
             // Newer implementations use a TargetFramework property to avoid
