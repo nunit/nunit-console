@@ -189,6 +189,25 @@ namespace NUnit.Engine.Runners
         }
 #else
         [Test]
+        public void FailedPreRunAcquisitionIsConsumedByAsyncRun()
+        {
+            int attempts = 0;
+            _agency.GetAgent(_package).Returns(_ => ++attempts == 1
+                ? throw new NUnitEngineException("First acquisition failed") : _agent);
+
+            Assert.That(_processRunner.CountTestCasesForRun(TestFilter.Empty), Is.Zero);
+            var failedRun = _processRunner.RunAsync(this, TestFilter.Empty);
+            Assert.That(failedRun.Wait(10000), Is.True);
+            Assert.That(failedRun.EngineResult.Xml.GetAttribute("label"), Is.EqualTo("Error"));
+            Assert.That(failedRun.EngineResult.Xml.SelectSingleNode("failure/message")?.InnerText,
+                Does.Contain("First acquisition failed"));
+            Assert.That(attempts, Is.EqualTo(1));
+
+            Assert.That(_processRunner.Run(this, TestFilter.Empty).Xml.Name, Is.EqualTo("RUN_RESULT"));
+            Assert.That(attempts, Is.EqualTo(2));
+        }
+
+        [Test]
         public void RequestStop()
         {
             _processRunner.ForceRemoteRunnerCreation();

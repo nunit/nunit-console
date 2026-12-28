@@ -22,6 +22,7 @@ namespace NUnit.Engine.Runners
 
         private ITestAgent? _agent;
         private ITestEngineRunner? _remoteRunner;
+        private TestEngineResult? _preRunAcquisitionFailure;
 
         // Set by ForcedStop when it kills the agent process. Until the agent is
         // released, a failed run is reported as cancelled and Unload skips the dead agent.
@@ -126,6 +127,17 @@ namespace NUnit.Engine.Runners
         /// <returns>The count of test cases</returns>
         public override int CountTestCases(TestFilter filter)
         {
+            return CountTestCases(filter, false);
+        }
+
+        internal override int CountTestCasesForRun(TestFilter filter)
+        {
+            _preRunAcquisitionFailure = null;
+            return CountTestCases(filter, true);
+        }
+
+        private int CountTestCases(TestFilter filter, bool forRun)
+        {
             try
             {
                 CreateAgentAndRunnerIfNeeded();
@@ -135,6 +147,13 @@ namespace NUnit.Engine.Runners
             catch (Exception e)
             {
                 log.Error("Failed to count remote tests {0}", ExceptionHelper.BuildMessageAndStackTrace(e));
+
+                // If acquisition failed during the count for this run, report
+                // that failure when running the assembly instead of waiting
+                // for a second acquisition. A separate count or run may retry.
+                if (forRun && _agent is null)
+                    _preRunAcquisitionFailure = CreateFailedResult(e);
+
                 return 0;
             }
         }
@@ -150,6 +169,10 @@ namespace NUnit.Engine.Runners
             Guard.OperationValid(TestPackage.IsAssemblyPackage, "TestPackage is not an assembly package");
 
             log.Info("Running " + TestPackage.Name);
+
+            var acquisitionFailure = TakePreRunAcquisitionFailure();
+            if (acquisitionFailure is not null)
+                return acquisitionFailure;
 
             try
             {
@@ -196,6 +219,14 @@ namespace NUnit.Engine.Runners
         protected override AsyncTestEngineResult RunTestsAsync(ITestEventListener listener, TestFilter filter)
         {
             log.Info("Running " + TestPackage.Name + " (async)");
+
+            var acquisitionFailure = TakePreRunAcquisitionFailure();
+            if (acquisitionFailure is not null)
+            {
+                var result = new AsyncTestEngineResult();
+                result.SetResult(acquisitionFailure);
+                return result;
+            }
 
             try
             {
@@ -365,6 +396,16 @@ namespace NUnit.Engine.Runners
                 e = new NUnitEngineException(agentExitMessage, e);
 
             return CreateFailedResult("Error", ExceptionHelper.BuildMessage(e), ExceptionHelper.BuildMessageAndStackTrace(e));
+        }
+
+        /// <summary>
+        /// Consumes the failure from the count immediately preceding this run.
+        /// </summary>
+        private TestEngineResult? TakePreRunAcquisitionFailure()
+        {
+            var failure = _preRunAcquisitionFailure;
+            _preRunAcquisitionFailure = null;
+            return failure;
         }
 
         private TestEngineResult CreateCancelledResult()
