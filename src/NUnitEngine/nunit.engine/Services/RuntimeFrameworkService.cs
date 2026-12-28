@@ -125,6 +125,9 @@ namespace NUnit.Engine.Services
                     throw new NUnitEngineException("Requested framework is not available: " + frameworkSetting);
 
                 package.Settings[EnginePackageSettings.TargetRuntimeFramework] = frameworkSetting;
+
+                // The user's choice takes precedence over the framework the assembly targets
+                return;
             }
 
             log.Debug($"No specific framework requested for {package.Name}");

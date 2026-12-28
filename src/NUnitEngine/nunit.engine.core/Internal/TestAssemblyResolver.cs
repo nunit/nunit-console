@@ -71,18 +71,21 @@ namespace NUnit.Engine.Internal
             // what we learned.
             ResolutionStrategies = new List<ResolutionStrategy>();
 
+            // Assemblies from the additional runtimes must match the bitness of this process
+            bool x86 = !Environment.Is64BitProcess;
+
             if (tryWindowsDesktopFirst)
-                ResolutionStrategies.Add(new WindowsDesktopStrategy(false));
+                ResolutionStrategies.Add(new WindowsDesktopStrategy(x86));
             if (tryAspNetCoreFirst)
-                ResolutionStrategies.Add(new AspNetCoreStrategy(false));
+                ResolutionStrategies.Add(new AspNetCoreStrategy(x86));
 
             ResolutionStrategies.Add(new TrustedPlatformAssembliesStrategy());
             ResolutionStrategies.Add(new RuntimeLibrariesStrategy(loadContext, testAssemblyPath));
 
             if (!tryWindowsDesktopFirst)
-                ResolutionStrategies.Add(new WindowsDesktopStrategy(false));
+                ResolutionStrategies.Add(new WindowsDesktopStrategy(x86));
             if (!tryAspNetCoreFirst)
-                ResolutionStrategies.Add(new AspNetCoreStrategy(false));
+                ResolutionStrategies.Add(new AspNetCoreStrategy(x86));
         }
 
         public void Dispose()

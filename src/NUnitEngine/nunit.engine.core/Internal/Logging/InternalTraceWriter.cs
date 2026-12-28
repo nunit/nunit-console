@@ -18,6 +18,9 @@ namespace NUnit.Engine.Internal
         /// <param name="logPath">Path to the file to use</param>
         internal InternalTraceWriter(string logPath)
         {
+            // The user may specify a work directory that doesn't exist yet
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(logPath)));
+
             var streamWriter = new StreamWriter(new FileStream(logPath, FileMode.Append, FileAccess.Write, FileShare.Write));
             streamWriter.AutoFlush = true;
             _writer = streamWriter;
