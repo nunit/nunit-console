@@ -27,6 +27,11 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         public Guid Id { get; }
 
+        /// <summary>
+        /// True if the agent has been told to stop, so that it can't be used again.
+        /// </summary>
+        public bool IsStopped { get; private set; }
+
         public ITestEngineRunner CreateRunner(TestPackage package)
         {
             SendCommandMessage(MessageCode.CreateRunner, package.ToXml());
@@ -44,6 +49,8 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         public void Stop()
         {
+            IsStopped = true;
+
             try
             {
                 SendCommandMessage(MessageCode.StopAgent);
@@ -62,12 +69,17 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         public void Unload()
         {
-            // If tests are still running, the agent stops without replying
-            bool wasRunning = _isRunning;
-            SendCommandMessage(MessageCode.UnloadCommand);
+            // While we're waiting for the result of a run, we can't wait for another reply.
+            // The agent may have just finished, so we can't rely on it to know that. We
+            // tell it to stop, which it does without replying, whether or not it's running.
+            if (_isRunning)
+            {
+                Stop();
+                return;
+            }
 
-            if (!wasRunning)
-                CommandResult();
+            SendCommandMessage(MessageCode.UnloadCommand);
+            CommandResult();
         }
 
         public TestEngineResult Reload()

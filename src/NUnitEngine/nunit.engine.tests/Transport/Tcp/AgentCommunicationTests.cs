@@ -47,6 +47,7 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         [TearDown]
         public void TearDown()
         {
+            _runner.TestsMayStart.Set();
             _runner.StopRequested.Set();
             _server.Stop();
             _engineSocket?.Close();
@@ -132,6 +133,29 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         }
 
         [Test]
+        public void StopIsHeldUntilTestsHaveStarted([Values] bool force)
+        {
+            CreateRunner();
+            _runner.TestsMayStart.Reset();
+            _runner.RunUntilStopped = true;
+
+            var run = Task.Run(() => _proxy.Run(new EventCollector(), TestFilter.Empty));
+            Assert.That(_runner.RunStarted.WaitOne(TIMEOUT), "The run did not start");
+
+            if (force)
+                _proxy.ForcedStop();
+            else
+                _proxy.RequestStop();
+
+            // The runner may still be loading the tests, so it can't be stopped yet
+            Assert.That(_runner.StopRequested.WaitOne(500), Is.False, "The runner was stopped too early");
+
+            _runner.TestsMayStart.Set();
+            Assert.That(run.Wait(TIMEOUT), "The run was not stopped");
+            Assert.That(_runner.WasForced, Is.EqualTo(force));
+        }
+
+        [Test]
         public void EventsMayBeSentAtTheSameTime()
         {
             CreateRunner();
@@ -140,8 +164,9 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
             InTime(() => _proxy.Run(listener, TestFilter.Empty));
 
-            Assert.That(listener.Events.Count, Is.EqualTo(_runner.Events.Length));
-            Assert.That(new HashSet<string>(listener.Events).SetEquals(_runner.Events), "Some events were damaged");
+            var events = listener.Events.Skip(1).ToArray(); // The first is the start event
+            Assert.That(events.Length, Is.EqualTo(_runner.Events.Length));
+            Assert.That(new HashSet<string>(events).SetEquals(_runner.Events), "Some events were damaged");
         }
 
         [Test]
@@ -267,6 +292,7 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         private class FakeRunner : ITestEngineRunner
         {
             public const int TEST_COUNT = 5;
+            public const string START_EVENT = "<start-suite />";
 
             public string FailingCommand { get; set; }
 
@@ -275,6 +301,9 @@ namespace NUnit.Engine.Communication.Transports.Tcp
             public bool RunUntilStopped { get; set; }
 
             public ManualResetEvent RunStarted { get; } = new ManualResetEvent(false);
+
+            /// <summary>Not set while the runner is still loading the tests.</summary>
+            public ManualResetEvent TestsMayStart { get; } = new ManualResetEvent(true);
 
             public ManualResetEvent StopRequested { get; } = new ManualResetEvent(false);
 
@@ -299,6 +328,9 @@ namespace NUnit.Engine.Communication.Transports.Tcp
             public TestEngineResult Run(ITestEventListener listener, TestFilter filter)
             {
                 RunStarted.Set();
+                TestsMayStart.WaitOne();
+                listener.OnTestEvent(START_EVENT);
+
                 if (RunUntilStopped)
                     StopRequested.WaitOne();
 

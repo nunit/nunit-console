@@ -78,36 +78,6 @@ namespace NUnit.Engine.Communication.Transports.Tcp
             });
         }
 
-        [Test]
-        public void UnloadAtTheEndOfARunDoesNotAffectTheNextCommand()
-        {
-            var runner = new FakeRunner { SendEvent = true, UnloadTime = 300 };
-            StartAgent(runner);
-
-            // The agent finishes the run while the engine is still handling an event
-            var eventReceived = new ManualResetEvent(false);
-            var finishEvent = new ManualResetEvent(false);
-            var listener = Substitute.For<ITestEventListener>();
-            listener.When(l => l.OnTestEvent(Arg.Any<string>())).Do(_ =>
-            {
-                eventReceived.Set();
-                finishEvent.WaitOne(TIMEOUT);
-            });
-
-            var run = Task.Run(() => _proxy.Run(listener, TestFilter.Empty));
-            Assert.That(eventReceived.WaitOne(TIMEOUT), "The event was not received");
-            Assert.That(runner.RunFinished.WaitOne(TIMEOUT), "The run did not finish");
-            Thread.Sleep(200); // Allow the agent to send the result
-
-            var unload = Task.Run(() => _proxy.Unload());
-            Assert.That(runner.UnloadStarted.WaitOne(TIMEOUT), "The agent did not unload");
-            finishEvent.Set();
-
-            Assert.That(Task.WaitAll(new Task[] { run, unload }, TIMEOUT), "The engine is still waiting for the agent");
-            Assert.That(run.Result.Xml.Name, Is.EqualTo("run"));
-            Assert.That(_proxy.CountTestCases(TestFilter.Empty), Is.EqualTo(FakeRunner.TEST_COUNT));
-        }
-
         private void StartAgent(ITestEngineRunner runner)
         {
             var connected = new ManualResetEvent(false);
@@ -148,21 +118,38 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         }
 
         [Test]
-        public void ProcessRunnerCanLoadAgainAfterUnloadDuringARun()
+        public void ProcessRunnerCanLoadAgainAfterUnloadDuringARun([Values] bool agentHasFinished)
         {
-            // Nothing stops this run, as when a framework ignores the request
-            var fakeRunner = new FakeRunner { RunUntilStopped = true };
+            // If the agent hasn't finished, nothing stops it, as when a framework ignores the request
+            var fakeRunner = new FakeRunner { RunUntilStopped = !agentHasFinished, UnloadTime = 300 };
+
+            // The engine doesn't know that the run has finished while it's still handling an event
+            var eventReceived = new ManualResetEvent(false);
+            var finishEvent = new ManualResetEvent(false);
+            var listener = Substitute.For<ITestEventListener>();
+            listener.When(l => l.OnTestEvent(Arg.Any<string>())).Do(_ =>
+            {
+                eventReceived.Set();
+                finishEvent.WaitOne(TIMEOUT);
+            });
 
             WithProcessRunner(fakeRunner, processRunner =>
             {
                 processRunner.Load();
-                var run = Task.Run(() => processRunner.Run(Substitute.For<ITestEventListener>(), TestFilter.Empty));
-                Assert.That(fakeRunner.RunStarted.WaitOne(TIMEOUT), "The run did not start");
+                var run = Task.Run(() => processRunner.Run(listener, TestFilter.Empty));
+                Assert.That(eventReceived.WaitOne(TIMEOUT), "The event was not received");
+                if (agentHasFinished)
+                {
+                    Assert.That(fakeRunner.RunFinished.WaitOne(TIMEOUT), "The run did not finish");
+                    Thread.Sleep(200); // Allow the agent to send the result
+                }
 
                 processRunner.Unload();
+                finishEvent.Set();
                 Assert.That(run.Wait(TIMEOUT), "The engine is still waiting for the run");
 
                 Assert.That(processRunner.Load().Xml.Name, Is.EqualTo("load"));
+                Assert.That(processRunner.CountTestCases(TestFilter.Empty), Is.EqualTo(FakeRunner.TEST_COUNT));
             });
         }
 
@@ -269,8 +256,6 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         {
             public const int TEST_COUNT = 5;
 
-            public bool SendEvent { get; set; }
-
             public bool RunUntilStopped { get; set; }
 
             public int UnloadTime { get; set; }
@@ -283,8 +268,6 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
             public ManualResetEvent StopRequested { get; } = new ManualResetEvent(false);
 
-            public ManualResetEvent UnloadStarted { get; } = new ManualResetEvent(false);
-
             public TestEngineResult Load() => new TestEngineResult("<load />");
 
             public TestEngineResult Reload() => new TestEngineResult("<reload />");
@@ -296,8 +279,7 @@ namespace NUnit.Engine.Communication.Transports.Tcp
             public TestEngineResult Run(ITestEventListener listener, TestFilter filter)
             {
                 RunStarted.Set();
-                if (SendEvent)
-                    listener.OnTestEvent("<event />");
+                listener.OnTestEvent("<start-suite />"); // Frameworks report this before running any tests
                 if (RunUntilStopped)
                     StopRequested.WaitOne();
                 RunFinished.Set();
@@ -307,11 +289,7 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
             public AsyncTestEngineResult RunAsync(ITestEventListener listener, TestFilter filter) => throw new NotImplementedException();
 
-            public void Unload()
-            {
-                UnloadStarted.Set();
-                Thread.Sleep(UnloadTime);
-            }
+            public void Unload() => Thread.Sleep(UnloadTime);
 
             public void RequestStop() => StopRequested.Set();
 

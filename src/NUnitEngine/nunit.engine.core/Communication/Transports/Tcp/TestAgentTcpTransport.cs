@@ -27,6 +27,10 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         private Socket _clientSocket;
         private ITestEngineRunner _runner;
         private volatile bool _isRunning;
+        private volatile bool _testsHaveStarted;
+        private bool _stopIsPending;
+        private bool _forceIsPending;
+        private readonly object _runLock = new object();
         private readonly object _sendLock = new object();
         private XmlSerializer _testPackageSerializer = new XmlSerializer(typeof(TestPackage));
 
@@ -156,11 +160,11 @@ namespace NUnit.Engine.Communication.Transports.Tcp
                     break;
 
                 case MessageCode.RequestStopCommand:
-                    StopRun(() => _runner.RequestStop());
+                    StopRun(force: false);
                     break;
 
                 case MessageCode.ForcedStopCommand:
-                    StopRun(() => _runner.ForcedStop());
+                    StopRun(force: true);
                     break;
             }
         }
@@ -170,7 +174,12 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         /// </summary>
         private void StartRun(TestFilter filter)
         {
-            _isRunning = true;
+            lock (_runLock)
+            {
+                _isRunning = true;
+                _testsHaveStarted = false;
+                _stopIsPending = _forceIsPending = false;
+            }
 
             var runThread = new Thread(() =>
             {
@@ -185,7 +194,8 @@ namespace NUnit.Engine.Communication.Transports.Tcp
                         finally
                         {
                             // The engine may send another command as soon as it has the result
-                            _isRunning = false;
+                            lock (_runLock)
+                                _isRunning = false;
                         }
                     });
                 }
@@ -202,15 +212,29 @@ namespace NUnit.Engine.Communication.Transports.Tcp
             runThread.Start();
         }
 
-        private void StopRun(Action stop)
+        private void StopRun(bool force)
         {
-            // If the run has already finished, there's nothing to stop
-            if (!_isRunning)
-                return;
+            lock (_runLock)
+            {
+                // If the run has already finished, there's nothing to stop
+                if (!_isRunning)
+                    return;
+
+                // The runner may still be loading the tests, so wait for the first event
+                if (!_testsHaveStarted)
+                {
+                    _stopIsPending = true;
+                    _forceIsPending |= force;
+                    return;
+                }
+            }
 
             try
             {
-                stop();
+                if (force)
+                    _runner.ForcedStop();
+                else
+                    _runner.RequestStop();
             }
             catch (Exception ex)
             {
@@ -243,6 +267,26 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         public void OnTestEvent(string report)
         {
             SendMessage(new TestEngineMessage(MessageCode.ProgressReport, report));
+
+            if (!_testsHaveStarted)
+                OnTestsStarted();
+        }
+
+        private void OnTestsStarted()
+        {
+            lock (_runLock)
+            {
+                if (_testsHaveStarted)
+                    return;
+
+                _testsHaveStarted = true;
+                if (!_stopIsPending)
+                    return;
+            }
+
+            // The framework is waiting for us to handle the event, so don't stop it on this thread
+            bool force = _forceIsPending;
+            ThreadPool.QueueUserWorkItem(_ => StopRun(force));
         }
 
         private void SendMessage(TestEngineMessage message)
