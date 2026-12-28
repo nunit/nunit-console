@@ -561,7 +561,7 @@ namespace NUnit.Engine.Runners
             if (!IsPackageLoaded && TestPackage.Settings.HasSetting(SettingDefinitions.MaxAgents))
                 return 0;
 
-            return GetEngineRunner().CountTestCases(filter);
+            return TestEngineRunner.CountTestCasesForRun(GetEngineRunner(), filter);
         }
 
         // Marks the start of a run. Only RequestStop and ForcedStop are
