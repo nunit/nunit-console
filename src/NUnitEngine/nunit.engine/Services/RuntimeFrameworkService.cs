@@ -112,6 +112,9 @@ namespace NUnit.Engine.Services
                 var frameworkName = requestedFramework.FrameworkName.ToString();
                 package.ApplySetting(SettingDefinitions.RequestedFrameworkName.WithValue(frameworkName), false);
                 package.ApplySetting(SettingDefinitions.TargetFrameworkName.WithValue(frameworkName), false);
+
+                // The user's choice takes precedence over the framework the assembly targets.
+                return;
             }
 
             log.Debug($"No specific framework requested for {package.Name}");
