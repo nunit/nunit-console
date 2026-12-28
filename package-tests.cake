@@ -24,6 +24,14 @@ public static class PackageTests
     // Tests Run for the ZIP Package
     public static List<PackageTest> ZipRunnerTests = new List<PackageTest>();
 
+    private static bool IsX86RuntimeInstalled(string name, string version)
+    {
+        string runtimeDir = System.IO.Path.Combine(@"C:\Program Files (x86)\dotnet\shared", name);
+        return BuildSettings.IsRunningOnWindows
+            && System.IO.Directory.Exists(runtimeDir)
+            && System.IO.Directory.GetDirectories(runtimeDir, version + ".*").Length > 0;
+    }
+
     static PackageTests()
     {
         // Wrapper to add tests to all three Lists
@@ -225,6 +233,24 @@ public static class PackageTests
             }
         });
 
+        // Only run when the x86 version of the runtime is installed
+        if (IsX86RuntimeInstalled("Microsoft.AspNetCore.App", "8.0"))
+            StandardAndZipLists.Add(new PackageTest(1, "Net80AspNetCoreX86Test")
+            {
+                Description = "Run test using AspNetCore targeting .NET 8.0 as x86",
+                Arguments = "testdata/net8.0/aspnetcore-test.dll --x86",
+                ExpectedResult = new ExpectedResult("Passed")
+                {
+                    Total = 3,
+                    Passed = 3,
+                    Failed = 0,
+                    Warnings = 0,
+                    Inconclusive = 0,
+                    Skipped = 0,
+                    Assemblies = new ExpectedAssemblyResult[] { new ExpectedAssemblyResult("aspnetcore-test.dll", "netcore-8.0") }
+                }
+            });
+
         //////////////////////////////////////////////////////////////////////
         // WINDOWS FORMS TESTS
         //////////////////////////////////////////////////////////////////////
@@ -260,6 +286,24 @@ public static class PackageTests
                 Assemblies = new ExpectedAssemblyResult[] { new ExpectedAssemblyResult("windows-forms-test.dll", "netcore-8.0") }
             }
         });
+
+        // Only run when the x86 version of the runtime is installed
+        if (IsX86RuntimeInstalled("Microsoft.WindowsDesktop.App", "8.0"))
+            StandardAndZipLists.Add(new PackageTest(1, "Net80WindowsFormsX86Test")
+            {
+                Description = "Run test using windows forms targeting .NET 8.0 as x86",
+                Arguments = "testdata/net8.0-windows/windows-forms-test.dll --x86",
+                ExpectedResult = new ExpectedResult("Passed")
+                {
+                    Total = 2,
+                    Passed = 2,
+                    Failed = 0,
+                    Warnings = 0,
+                    Inconclusive = 0,
+                    Skipped = 0,
+                    Assemblies = new ExpectedAssemblyResult[] { new ExpectedAssemblyResult("windows-forms-test.dll", "netcore-8.0") }
+                }
+            });
 
         //////////////////////////////////////////////////////////////////////
         // WPF TESTS
