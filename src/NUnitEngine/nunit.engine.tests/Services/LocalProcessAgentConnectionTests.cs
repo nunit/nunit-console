@@ -2,12 +2,16 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Common;
+using NUnit.Engine.TestHelpers;
 using NUnit.Framework;
 
 namespace NUnit.Engine.Services
@@ -59,6 +63,64 @@ namespace NUnit.Engine.Services
         }
 
         [Test]
+        public void AgentCanRegisterBeforeStartReturns()
+        {
+            _provider.AgentShouldConnect = false;
+            _provider.RegisterDuringLaunch = true;
+
+            Assert.That(_provider.GetAgent(_package).Id, Is.EqualTo(_provider.AgentId));
+        }
+
+        [Test]
+        public void FailedStartRemovesPendingRegistration()
+        {
+            _provider.AgentShouldConnect = false;
+            _provider.FailToStart = true;
+
+            Assert.That(() => _provider.GetAgent(_package), Throws.TypeOf<Win32Exception>());
+            Assert.That(_provider._agentProcessIndex, Is.Empty);
+            Assert.That(LocalProcessAgentTestAccess.GetStore(_provider).TryGetAgentProcess(_provider.AgentId, out _), Is.False);
+            Assert.That(() => _provider.Register(CreateAgent(_provider.AgentId)), Throws.ArgumentException.With.Message.Contains("unknown"));
+
+            _provider.FailToStart = false;
+            _provider.AgentShouldConnect = true;
+            AssertAgentIsAcquired();
+        }
+
+        [Test]
+        public void AgentExitingBeforeRegistrationCannotRegisterLater()
+        {
+            _provider.AgentShouldConnect = false;
+            _provider.ExitDuringLaunch = true;
+
+            Assert.That(() => _provider.GetAgent(_package), Throws.TypeOf<NUnitEngineException>().With.Message.Contains("exit code 42"));
+            Assert.That(LocalProcessAgentTestAccess.GetStore(_provider).IsAgentActive(_provider.AgentId), Is.False);
+            Assert.That(_provider.GetAgentExitMessage(_provider.AgentId), Does.Contain("exit code 42"));
+            Assert.That(() => _provider.Register(CreateAgent(_provider.AgentId)), Throws.ArgumentException.With.Message.Contains("Terminated"));
+        }
+
+        [Test]
+        public void RegisteredAgentExitingDuringLaunchReportsExitOnce()
+        {
+            _provider.AgentShouldConnect = false;
+            _provider.RegisterDuringLaunch = true;
+            _provider.ExitDuringLaunch = true;
+            int exits = 0;
+            _provider.AgentExited += (_, _) => Interlocked.Increment(ref exits);
+
+            Assert.That(() => _provider.GetAgent(_package), Throws.TypeOf<NUnitEngineException>().With.Message.Contains("exit code"));
+            Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref exits) > 0, TIMEOUT), Is.True);
+            Assert.That(exits, Is.EqualTo(1));
+        }
+
+        private static ITestAgent CreateAgent(Guid id)
+        {
+            var agent = Substitute.For<ITestAgent>();
+            agent.Id.Returns(id);
+            return agent;
+        }
+
+        [Test]
         public void AgentConnectsAfterStrayConnection([Values] StrayConnection stray)
         {
             _provider.BeforeAgentConnects = endPoint => _provider.Connect(endPoint, stray);
@@ -107,6 +169,9 @@ namespace NUnit.Engine.Services
             private readonly List<TcpClient> _clients = new List<TcpClient>();
 
             public bool AgentShouldConnect { get; set; } = true;
+            public bool RegisterDuringLaunch { get; set; }
+            public bool ExitDuringLaunch { get; set; }
+            public bool FailToStart { get; set; }
 
             public int Timeout { get; set; } = 120000;
 
@@ -119,6 +184,25 @@ namespace NUnit.Engine.Services
             public string? ConnectionError { get; private set; }
 
             internal override int AgentConnectionTimeout => Timeout;
+
+            internal override void StartAgentProcess(Process process)
+            {
+                base.StartAgentProcess(process);
+                if (RegisterDuringLaunch)
+                    Register(CreateAgent(AgentId));
+
+                if (ExitDuringLaunch)
+                {
+                    if (RegisterDuringLaunch)
+                        process.Kill();
+                    Assert.That(process.WaitForExit(TIMEOUT), Is.True);
+
+                    // Ensure the exit is observed before the launch call returns.
+                    // The real Process.Exited callback may also run.
+                    OnAgentExit(process);
+                    OnAgentExit(process);
+                }
+            }
 
             internal override Process CreateAgentProcess(Guid agentId, string agencyUrl, TestPackage package)
             {
@@ -145,9 +229,12 @@ namespace NUnit.Engine.Services
 
                 var process = new Process
                 {
-                    StartInfo = TestAgentServiceExitTests.CreateStartInfo("--agent-exit-child", 0, false, 60000),
+                    StartInfo = TestAgentServiceExitTests.CreateStartInfo("--agent-exit-child", ExitDuringLaunch ? 42 : 0, false,
+                        ExitDuringLaunch && !RegisterDuringLaunch ? 0 : 60000),
                     EnableRaisingEvents = true
                 };
+                if (FailToStart)
+                    process.StartInfo.FileName = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "missing-agent");
                 _processes.Add(process);
                 return process;
             }
@@ -174,9 +261,17 @@ namespace NUnit.Engine.Services
             {
                 foreach (var process in _processes)
                 {
-                    if (!process.HasExited)
-                        process.Kill();
-                    process.WaitForExit(TIMEOUT);
+                    try
+                    {
+                        if (!process.HasExited)
+                            process.Kill();
+                        process.WaitForExit(TIMEOUT);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // A failed launch has no associated native process.
+                        process.Dispose();
+                    }
                 }
 
                 lock (_clients)

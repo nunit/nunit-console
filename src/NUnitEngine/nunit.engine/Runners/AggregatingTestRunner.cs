@@ -140,6 +140,15 @@ namespace NUnit.Engine.Runners
             return count;
         }
 
+        internal override int CountTestCasesForRun(TestFilter filter)
+        {
+            int count = 0;
+            foreach (var runner in Runners)
+                count += TestEngineRunner.CountTestCasesForRun(runner, filter);
+
+            return count;
+        }
+
         /// <summary>
         /// Run the tests in a loaded TestPackage
         /// </summary>

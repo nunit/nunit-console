@@ -51,6 +51,32 @@ namespace NUnit.Engine.Services
             }
         }
 
+        /// <summary>
+        /// Removes a process record when its launch fails.
+        /// </summary>
+        public void RemoveAgent(Guid agentId)
+        {
+            lock (LOCK)
+                _agentIndex.Remove(agentId);
+        }
+
+        /// <summary>
+        /// Marks a native process as exited and returns its registered agent,
+        /// if any. A repeated callback or a rolled-back launch returns null.
+        /// </summary>
+        public ITestAgent? MarkExited(Guid agentId)
+        {
+            lock (LOCK)
+            {
+                if (!_agentIndex.TryGetValue(agentId, out var record) ||
+                    record.Status == AgentStatus.Terminated)
+                    return null;
+
+                record.MarkAsTerminated();
+                return record.Agent;
+            }
+        }
+
         public bool IsReady(Guid agentId, [NotNullWhen(true)] out ITestAgent? agent)
         {
             lock (LOCK)

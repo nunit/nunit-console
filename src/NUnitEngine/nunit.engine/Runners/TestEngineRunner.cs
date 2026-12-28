@@ -169,6 +169,23 @@ namespace NUnit.Engine.Runners
         public abstract int CountTestCases(TestFilter filter);
 
         /// <summary>
+        /// Counts tests immediately before a run, allowing an engine runner to
+        /// retain information needed by that run. Other implementations of
+        /// ITestEngineRunner use their ordinary count operation.
+        /// </summary>
+        internal static int CountTestCasesForRun(ITestEngineRunner runner, TestFilter filter)
+        {
+            return runner is TestEngineRunner engineRunner
+                ? engineRunner.CountTestCasesForRun(filter)
+                : runner.CountTestCases(filter);
+        }
+
+        internal virtual int CountTestCasesForRun(TestFilter filter)
+        {
+            return CountTestCases(filter);
+        }
+
+        /// <summary>
         /// Run the tests in the TestPackage, loading the package
         /// if this has not already been done.
         /// </summary>

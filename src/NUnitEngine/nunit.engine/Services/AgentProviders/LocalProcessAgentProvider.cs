@@ -46,6 +46,16 @@ namespace NUnit.Engine.Services
         // unable to connect. Virtual to allow tests to use a shorter time.
         internal virtual int AgentConnectionTimeout => 120000; // 2 minutes
 
+        /// <summary>
+        /// Starts the configured process. Virtual so connection tests can
+        /// arrange a registration while the launch call is still in progress.
+        /// </summary>
+        internal virtual void StartAgentProcess(Process process)
+        {
+            if (!process.Start())
+                throw new NUnitEngineException("Unable to start the agent process.");
+        }
+
         public LocalProcessAgentProvider()
             : this("TestAgency", 0)
         {
@@ -175,16 +185,29 @@ namespace NUnit.Engine.Services
             var agentId = Guid.NewGuid();
             var agentProcess = CreateAgentProcess(agentId, TcpEndPoint, package); // ??? Is TcpEndPoint correct?
 
-            agentProcess.Exited += (sender, e) => OnAgentExit(agentProcess);
+            EventHandler onExited = (sender, e) => OnAgentExit(agentProcess);
+            agentProcess.Exited += onExited;
 
-            agentProcess.Start();
+            // Both registration and the exit callback can arrive before
+            // Process.Start returns. Make the process known to both first.
+            _agentStore.AddAgent(agentId, agentProcess);
+            _agentProcessIndex.TryAdd(agentProcess, agentId);
+            try
+            {
+                StartAgentProcess(agentProcess);
+            }
+            catch
+            {
+                agentProcess.Exited -= onExited;
+                _agentProcessIndex.TryRemove(agentProcess, out _);
+                _agentStore.RemoveAgent(agentId);
+                agentProcess.Dispose();
+                throw;
+            }
             log.Debug("Launched Agent process {0} - see nunit-agent_{0}.log", agentProcess.Id);
             log.Debug("Command line: \"{0}\" {1}", agentProcess.StartInfo.FileName, agentProcess.StartInfo.Arguments);
 
-            _agentStore.AddAgent(agentId, agentProcess);
-            _agentProcessIndex.TryAdd(agentProcess, agentId);
-
-            // An agent can exit before its process is added to the index. // ???
+            // An agent may have exited before the launch call finished.
             if (agentProcess.HasExited)
                 OnAgentExit(agentProcess);
 
@@ -430,10 +453,8 @@ namespace NUnit.Engine.Services
         internal void OnAgentExit(Process process)
         {
             if (_agentProcessIndex.TryGetValue(process, out var agentId) &&
-                _agentStore.IsReady(agentId, out var agent))
+                _agentStore.MarkExited(agentId) is ITestAgent agent)
             {
-                _agentStore.MarkTerminated(agentId);
-
                 if (process.HasExited && process.ExitCode != 0 && !_terminatedAgents.ContainsKey(agentId))
                     FireAgentExitedEvent(agent, GetAgentExitMessage(process.ExitCode), process.ExitCode);
             }
