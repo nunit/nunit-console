@@ -205,7 +205,9 @@ namespace NUnit.Engine.Services
             if (requested.Identifier == image.Identifier)
             {
                 // Framework 4.x versions are in-place updates of the same CLR.
-                if (image.Identifier == FrameworkIdentifiers.NetFramework && image.Version.Major == 4 && requested.Version.Major == 4)
+                // Its agent also supports managed assemblies built for Framework 2.0 through 3.5.
+                if (image.Identifier == FrameworkIdentifiers.NetFramework && requested.Version.Major == 4 &&
+                    image.Version.Major >= 2 && image.Version.Major <= 4)
                     return null;
 
                 if (new RuntimeFramework(requested).Supports(new RuntimeFramework(image)))
