@@ -47,6 +47,32 @@ namespace NUnit.Engine.Services
         }
 
         [Test]
+        public void RequestedFrameworkIsUsedInPlaceOfImageTarget()
+        {
+            // The assembly targets .NET 4.6.2, so this fails if the request is ignored
+            var package = new TestPackage(Path.Combine(TestContext.CurrentContext.TestDirectory, "mock-assembly.dll"));
+            package.AddSetting(EnginePackageSettings.RequestedRuntimeFramework, "net-4.0");
+
+            _runtimeService.SelectRuntimeFramework(package);
+
+            Assert.That(package.GetSetting(EnginePackageSettings.TargetRuntimeFramework, ""), Is.EqualTo("net-4.0"));
+        }
+
+        [Test]
+        public void RequestedFrameworkIsUsedForSubpackages()
+        {
+            var assemblyPath = Path.Combine(TestContext.CurrentContext.TestDirectory, "mock-assembly.dll");
+            var topLevelPackage = new TestPackage(new[] { assemblyPath, assemblyPath });
+            topLevelPackage.AddSetting(EnginePackageSettings.RequestedRuntimeFramework, "net-4.0");
+
+            _runtimeService.SelectRuntimeFramework(topLevelPackage);
+
+            Assert.That(topLevelPackage.GetSetting(EnginePackageSettings.TargetRuntimeFramework, ""), Is.EqualTo("net-4.0"));
+            foreach (var subPackage in topLevelPackage.SubPackages)
+                Assert.That(subPackage.GetSetting(EnginePackageSettings.TargetRuntimeFramework, ""), Is.EqualTo("net-4.0"));
+        }
+
+        [Test]
         public void AvailableFrameworks()
         {
             var available = _runtimeService.AvailableRuntimes;
