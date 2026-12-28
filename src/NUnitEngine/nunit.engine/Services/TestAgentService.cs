@@ -65,6 +65,10 @@ namespace NUnit.Engine.Services
         /// </returns>
         public IList<TestAgentInfo> GetAgentsForPackage(TestPackage targetPackage)
         {
+            if (targetPackage.Select(package => !package.HasSubPackages)
+                .Any(package => RuntimeFrameworkService.GetRequestedFrameworkDiagnostic(package) is not null))
+                return Array.Empty<TestAgentInfo>();
+
             var agents = new List<TestAgentInfo>();
             foreach (var agentSource in _providers)
                 agents.AddRange(agentSource.GetAgentsForPackage(targetPackage));
@@ -166,7 +170,9 @@ namespace NUnit.Engine.Services
         private bool TrySelectProviders(TestPackage package, out IList<ITestAgentProvider> candidates, [NotNullWhen(false)] out string? error)
         {
             candidates = Array.Empty<ITestAgentProvider>();
-            error = null;
+            error = RuntimeFrameworkService.GetRequestedFrameworkDiagnostic(package);
+            if (error is not null)
+                return false;
 
             bool typeRequested = TryGetRequestedAgentType(package, out string? typeName, out TestAgentType requestedType);
             if (typeName is not null && !typeRequested)

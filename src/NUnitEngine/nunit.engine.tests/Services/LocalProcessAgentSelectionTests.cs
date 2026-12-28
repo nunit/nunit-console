@@ -101,6 +101,25 @@ namespace NUnit.Engine.Services
             Assert.That(LocalProcessAgentProvider.CanCreateAgent(node, package), Is.EqualTo(expected));
         }
 
+        [TestCase(".NETFramework,Version=v4.6.2", ".NETCoreApp,Version=v10.0", false)]
+        [TestCase(".NETCoreApp,Version=v8.0", ".NETFramework,Version=v4.6.2", false)]
+        [TestCase(".NETCoreApp,Version=v11.0", ".NETCoreApp,Version=v10.0", false)]
+        [TestCase(".NETCoreApp,Version=v5.0", ".NETCoreApp,Version=v8.0", true)]
+        public void RequestedRuntimeMustAlsoSupportImage(string image, string requested, bool expected)
+        {
+            var package = new TestPackage("test-assembly.dll").SubPackages[0];
+            package.AddSetting(SettingDefinitions.ImageTargetFrameworkName.WithValue(image), false);
+            package.AddSetting(SettingDefinitions.RequestedFrameworkName.WithValue(requested), false);
+            package.AddSetting(SettingDefinitions.TargetFrameworkName.WithValue(requested), false);
+
+            using var assembly = new ExtensionAssembly(typeof(LocalProcessAgentSelectionTests).Assembly.Location, false);
+            var type = assembly.Assembly.MainModule.Types.Single(value => value.FullName == typeof(LocalProcessAgentSelectionTests).FullName);
+            var node = new ExtensionNode(assembly, type);
+            node.AddProperty("TargetFramework", requested);
+
+            Assert.That(LocalProcessAgentProvider.CanCreateAgent(node, package), Is.EqualTo(expected));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void FrameworkLauncherRequiresWindows(bool runtimeResolved)

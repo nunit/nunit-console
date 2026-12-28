@@ -173,6 +173,48 @@ namespace NUnit.Engine.Services
             log.Debug($"Test will use {targetFramework} for {package.Name}");
         }
 
+        /// <summary>
+        /// Returns a diagnostic if an explicitly requested framework cannot run the
+        /// assembly's own target. Automatic runtime selection and packages without
+        /// managed image metadata are handled by the existing selection paths.
+        /// </summary>
+        internal static string? GetRequestedFrameworkDiagnostic(TestPackage package)
+        {
+            string requestedName = package.Settings.GetValueOrDefault(SettingDefinitions.RequestedFrameworkName);
+            if (string.IsNullOrEmpty(requestedName))
+                return null;
+
+            string imageName = package.Settings.GetValueOrDefault(SettingDefinitions.ImageTargetFrameworkName);
+            if (string.IsNullOrEmpty(imageName))
+            {
+                string imageRuntime = package.Settings.GetValueOrDefault(SettingDefinitions.ImageRuntimeVersion);
+                if (string.IsNullOrEmpty(imageRuntime))
+                    return null;
+
+                var version = new Version(imageRuntime);
+                imageName = new FrameworkName(FrameworkIdentifiers.NetFramework, new Version(version.Major, version.Minor)).FullName;
+            }
+
+            var image = new FrameworkName(imageName);
+            var requested = new FrameworkName(requestedName);
+
+            // The runner factory supplies the diagnostic for unmanaged or unsupported images.
+            if (image.Identifier != FrameworkIdentifiers.NetFramework && image.Identifier != FrameworkIdentifiers.NetCoreApp)
+                return null;
+
+            if (requested.Identifier == image.Identifier)
+            {
+                // Framework 4.x versions are in-place updates of the same CLR.
+                if (image.Identifier == FrameworkIdentifiers.NetFramework && image.Version.Major == 4 && requested.Version.Major == 4)
+                    return null;
+
+                if (new RuntimeFramework(requested).Supports(new RuntimeFramework(image)))
+                    return null;
+            }
+
+            return $"Requested framework '{requestedName}' cannot run assembly '{package.Name}', which targets '{imageName}'.";
+        }
+
         public override void StartService()
         {
             base.StartService();
