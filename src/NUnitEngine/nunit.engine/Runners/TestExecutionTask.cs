@@ -1,4 +1,4 @@
-﻿// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
+// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
 
@@ -9,12 +9,21 @@ namespace NUnit.Engine.Runners
         private readonly ITestEngineRunner _runner;
         private readonly ITestEventListener _listener;
         private readonly TestFilter _filter;
+        private readonly RunStopState? _stop;
+        private readonly TestPackage? _package;
         private volatile TestEngineResult? _result;
         private bool _hasExecuted = false;
         private Exception? _unloadException;
 
         public TestExecutionTask(ITestEngineRunner runner, ITestEventListener listener, TestFilter filter)
+            : this(runner, listener, filter, null, null)
         {
+        }
+
+        internal TestExecutionTask(ITestEngineRunner runner, ITestEventListener listener, TestFilter filter, RunStopState? stop, TestPackage? package)
+        {
+            _stop = stop;
+            _package = package;
             _filter = filter;
             _listener = listener;
             _runner = runner;
@@ -25,7 +34,9 @@ namespace NUnit.Engine.Runners
             _hasExecuted = true;
             try
             {
-                _result = _runner.Run(_listener, _filter);
+                _result = _stop is not null && _package is not null
+                    ? TestEngineRunner.RunWithStop(_runner, _listener, _filter, _stop, _package)
+                    : _runner.Run(_listener, _filter);
             }
             finally
             {

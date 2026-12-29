@@ -1,4 +1,4 @@
-﻿// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
+// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
 using System.Collections.Generic;
@@ -173,11 +173,25 @@ namespace NUnit.Engine.Runners
         /// retain information needed by that run. Other implementations of
         /// ITestEngineRunner use their ordinary count operation.
         /// </summary>
-        internal static int CountTestCasesForRun(ITestEngineRunner runner, TestFilter filter)
+        internal static int CountTestCasesForRun(ITestEngineRunner runner, TestFilter filter, RunStopState? stop = null)
         {
-            return runner is TestEngineRunner engineRunner
-                ? engineRunner.CountTestCasesForRun(filter)
-                : runner.CountTestCases(filter);
+            if (stop?.IsRequested == true)
+                return 0;
+
+            if (runner is TestEngineRunner engineRunner)
+            {
+                engineRunner._runStop = stop;
+                try
+                {
+                    return engineRunner.CountTestCasesForRun(filter);
+                }
+                finally
+                {
+                    engineRunner._runStop = null;
+                }
+            }
+
+            return runner.CountTestCases(filter);
         }
 
         internal virtual int CountTestCasesForRun(TestFilter filter)
@@ -194,8 +208,39 @@ namespace NUnit.Engine.Runners
         /// <returns>A TestEngineResult giving the result of the test execution</returns>
         public TestEngineResult Run(ITestEventListener listener, TestFilter filter)
         {
-            return RunTests(listener, filter);
+            return RunWithStop(this, listener, filter, new RunStopState(), TestPackage);
         }
+
+        private volatile RunStopState? _runStop;
+
+        /// <summary>
+        /// Runs a child with the stop signal belonging to its enclosing run.
+        /// A cancelled queued child never enters its runner.
+        /// </summary>
+        internal static TestEngineResult RunWithStop(ITestEngineRunner runner, ITestEventListener listener,
+            TestFilter filter, RunStopState stop, TestPackage package)
+        {
+            if (runner is TestEngineRunner engineRunner)
+            {
+                engineRunner._runStop = stop;
+                try
+                {
+                    return stop.IsRequested ? RunStopState.Cancelled(package) : engineRunner.RunTests(listener, filter);
+                }
+                finally
+                {
+                    engineRunner._runStop = null;
+                }
+            }
+            return stop.IsRequested ? RunStopState.Cancelled(package) : runner.Run(listener, filter);
+        }
+
+        internal RunStopState? CurrentRunStop => _runStop;
+
+        /// <summary>Records the stop even when the runner has not acquired an agent.</summary>
+        protected void RecordRunStop() => _runStop?.Request();
+
+        protected bool IsRunStopRequested => _runStop?.IsRequested == true;
 
         /// <summary>
         /// Start a run of the tests in the loaded TestPackage. The tests are run

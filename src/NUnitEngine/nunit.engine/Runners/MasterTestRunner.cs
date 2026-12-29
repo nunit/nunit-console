@@ -173,6 +173,8 @@ namespace NUnit.Engine.Runners
             public ManualResetEventSlim Completed { get; } = new ManualResetEventSlim(false);
 
             public Timer? Timer { get; set; }
+            public RunStopState Stop { get; } = new RunStopState();
+            public bool ExecutionStarted { get; set; }
 
             public void StopTimer()
             {
@@ -281,7 +283,27 @@ namespace NUnit.Engine.Runners
         /// <summary>
         /// Cancel the ongoing test run. If no  test is running, the call is ignored.
         /// </summary>
-        public void RequestStop() => _engineRunner?.RequestStop();
+        public void RequestStop()
+        {
+            ITestEngineRunner? runner;
+            lock (_runLock)
+                runner = RecordStopRequest();
+
+            // The call can block waiting for the run to finish. The run owns a
+            // fresh engine runner, so capture it and release the lifetime lock.
+            runner?.RequestStop();
+        }
+
+        // Called under _runLock. Record the stop even during pre-count or runner
+        // construction, and capture the runner belonging to this run if active.
+        private ITestEngineRunner? RecordStopRequest()
+        {
+            if (_currentRun is null)
+                return null;
+
+            _currentRun.Stop.Request();
+            return _currentRun.ExecutionStarted ? _engineRunner : null;
+        }
 
         /// <summary>
         /// Force the ongoing test run to stop. Lower-level runners kill agent
@@ -291,9 +313,6 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public void ForcedStop()
         {
-            if (_engineRunner is null)
-                return;
-
             lock (_runLock)
                 ForcedStopCurrentRun();
         }
@@ -302,9 +321,11 @@ namespace NUnit.Engine.Runners
         private void ForcedStopCurrentRun()
         {
             // Set before the stop, since the run may return as soon as it happens.
-            if (_currentRun is not null)
-                _forcedStopRequested = true;
+            if (_currentRun is null)
+                return;
 
+            _forcedStopRequested = true;
+            _currentRun.Stop.Request();
             _engineRunner?.ForcedStop();
         }
 
@@ -561,20 +582,22 @@ namespace NUnit.Engine.Runners
             if (!IsPackageLoaded && TestPackage.Settings.HasSetting(SettingDefinitions.MaxAgents))
                 return 0;
 
-            return TestEngineRunner.CountTestCasesForRun(GetEngineRunner(), filter);
+            var stop = _currentRun.ShouldNotBeNull().Stop;
+            return stop.IsRequested ? 0 : TestEngineRunner.CountTestCasesForRun(GetEngineRunner(), filter, stop);
         }
 
         // Marks the start of a run. Only RequestStop and ForcedStop are
         // passed on to the engine runner until EndRun is called.
         private void BeginRun()
         {
-            if (Interlocked.CompareExchange(ref _runInProgress, 1, 0) != 0)
-                throw new InvalidOperationException("A test run is already in progress.");
-
             lock (_runLock)
             {
+                if (_currentRun is not null)
+                    throw new InvalidOperationException("A test run is already in progress.");
+
                 _forcedStopRequested = false;
                 _currentRun = new RunState();
+                Volatile.Write(ref _runInProgress, 1);
             }
         }
 
@@ -586,9 +609,8 @@ namespace NUnit.Engine.Runners
                 run = _currentRun;
                 _currentRun = null;
                 run?.StopTimer();
+                Volatile.Write(ref _runInProgress, 0);
             }
-
-            Volatile.Write(ref _runInProgress, 0);
             run?.Completed.Set();
         }
 
@@ -676,7 +698,15 @@ namespace NUnit.Engine.Runners
 
             // Separate calls to allow easy debugging.
             // First Run the test getting a result with separate XML for each assembly
-            var initialResult = GetEngineRunner().Run(_eventDispatcher, filter);
+            var runner = GetEngineRunner();
+            RunStopState stop;
+            lock (_runLock)
+            {
+                var run = _currentRun.ShouldNotBeNull();
+                stop = run.Stop;
+                run.ExecutionStarted = !stop.IsRequested;
+            }
+            var initialResult = TestEngineRunner.RunWithStop(runner, _eventDispatcher, filter, stop, TestPackage);
 
             // The run is over, so release the test assemblies.
             ReleaseEngineRunner();
@@ -720,14 +750,17 @@ namespace NUnit.Engine.Runners
         {
             // The timer may fire just as its run ends, or that run may end and
             // another start while this handler runs. Act only on our own run.
+            ITestEngineRunner? runner;
             lock (_runLock)
             {
                 if (!ReferenceEquals(_currentRun, run))
                     return;
+
+                // Capture only the runner associated with this timer.
+                runner = RecordStopRequest();
             }
 
-            // Try a cooperative stop first, then force it if our run doesn't end.
-            RequestStop();
+            runner?.RequestStop();
 
             if (run.Completed.Wait(StopWaitTimeout))
                 return;
