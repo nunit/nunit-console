@@ -3,7 +3,6 @@
 using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -81,16 +80,18 @@ namespace NUnit.Engine
                 PackageVersion = packageVersion;
                 Path = path;
 
-                int dash = PackageVersion.IndexOf('-');
+                int metadata = PackageVersion.IndexOf('+');
+                string version = metadata < 0 ? PackageVersion : PackageVersion.Substring(0, metadata);
+                int dash = version.IndexOf('-');
                 IsPreRelease = dash > 0;
 
                 if (IsPreRelease)
                 {
-                    Version = new Version(packageVersion.Substring(0, dash));
+                    Version = new Version(version.Substring(0, dash));
                     PreReleaseSuffix = packageVersion.Substring(dash + 1);
                 }
                 else
-                    Version = new Version(packageVersion);
+                    Version = new Version(version);
             }
 
             /// <summary>
@@ -162,38 +163,153 @@ namespace NUnit.Engine
             return bestRuntime is not null;
         }
 
-        private static IEnumerable<RuntimeInfo> GetAllRuntimes(bool x86)
+        private static IEnumerable<RuntimeInfo> GetAllRuntimes(bool x86) =>
+            GetAllRuntimes(GetInstallDirectory(x86));
+
+        /// <summary>
+        /// Discovers installed shared frameworks without invoking the .NET host.
+        /// Assembly resolution may call this method while holding runtime locks.
+        /// </summary>
+        internal static IEnumerable<RuntimeInfo> GetAllRuntimes(string installDirectory)
         {
-            foreach (string line in DotnetCommand("--list-runtimes", x86: x86))
-                yield return RuntimeInfo.Parse(line);
+            var runtimes = new List<RuntimeInfo>();
+            if (string.IsNullOrEmpty(installDirectory))
+                return runtimes;
+
+            string sharedDirectory = Path.Combine(Path.GetFullPath(installDirectory), "shared");
+            foreach (string runtimeDirectory in GetSubdirectories(sharedDirectory))
+            {
+                string name = Path.GetFileName(runtimeDirectory);
+                foreach (string versionDirectory in GetSubdirectories(runtimeDirectory))
+                {
+                    string packageVersion = Path.GetFileName(versionDirectory);
+                    // The .NET host also requires the framework's dependency manifest.
+                    // Ignore incomplete installs and directories that aren't runtime versions.
+                    if (IsRuntimeVersion(packageVersion) &&
+                        File.Exists(Path.Combine(versionDirectory, name + ".deps.json")))
+                        runtimes.Add(new RuntimeInfo(name, packageVersion, runtimeDirectory));
+                }
+            }
+
+            runtimes.Sort(CompareRuntimes);
+            return runtimes;
         }
 
-        internal static IEnumerable<string> DotnetCommand(string arguments, bool x86 = false)
+        private static string[] GetSubdirectories(string directory)
         {
-            var process = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = GetDotnetExecutable(x86),
-                    Arguments = arguments,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true
-                }
-            };
+            if (!Directory.Exists(directory))
+                return Array.Empty<string>();
 
             try
             {
-                process.Start();
+                return Directory.GetDirectories(directory);
             }
-            catch (Exception)
+            catch (IOException)
             {
-                // Failed to start dotnet command. Assume no versions are installed and just return
-                yield break;
+                return Array.Empty<string>();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Array.Empty<string>();
+            }
+        }
+
+        // Shared framework directories use three-part semantic versions. The
+        // existing RuntimeInfo constructor also accepts ordinary System.Version values,
+        // so apply the stricter validation only to discovered directory names.
+        private static bool IsRuntimeVersion(string packageVersion)
+        {
+            int metadata = packageVersion.IndexOf('+');
+            if (metadata >= 0 && !ValidIdentifiers(packageVersion.Substring(metadata + 1), false))
+                return false;
+
+            string version = metadata < 0 ? packageVersion : packageVersion.Substring(0, metadata);
+            int dash = version.IndexOf('-');
+            if (dash >= 0 && !ValidIdentifiers(version.Substring(dash + 1), true))
+                return false;
+
+            string core = dash < 0 ? version : version.Substring(0, dash);
+            return Version.TryParse(core, out var parsed) && parsed.Build >= 0 &&
+                parsed.Revision < 0 && parsed.ToString(3) == core;
+        }
+
+        private static bool ValidIdentifiers(string value, bool prerelease)
+        {
+            foreach (string identifier in value.Split('.'))
+            {
+                if (identifier.Length == 0 ||
+                    !identifier.All(c => c >= '0' && c <= '9' ||
+                        c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '-'))
+                    return false;
+
+                if (prerelease && identifier.Length > 1 && identifier[0] == '0' && IsNumeric(identifier))
+                    return false;
             }
 
-            while (!process.StandardOutput.EndOfStream)
-                yield  return process.StandardOutput.ReadLine();
+            return true;
+        }
+
+        private static bool IsNumeric(string identifier) => identifier.All(c => c >= '0' && c <= '9');
+
+        // Match the host's ascending semantic version order, which FindBestRuntime
+        // relies on when picking the highest applicable patch.
+        private static int CompareRuntimes(RuntimeInfo left, RuntimeInfo right)
+        {
+            int result = StringComparer.Ordinal.Compare(left.Name, right.Name);
+            if (result != 0)
+                return result;
+
+            result = left.Version.CompareTo(right.Version);
+            if (result != 0)
+                return result;
+
+            if (left.IsPreRelease != right.IsPreRelease)
+                return left.IsPreRelease ? -1 : 1;
+
+            if (left.IsPreRelease)
+            {
+                result = ComparePreRelease(left.PreReleaseSuffix, right.PreReleaseSuffix);
+                if (result != 0)
+                    return result;
+            }
+
+            return StringComparer.Ordinal.Compare(left.PackageVersion, right.PackageVersion);
+        }
+
+        // Numeric prerelease identifiers sort numerically and before non-numeric
+        // identifiers. A shorter sequence sorts first if the existing identifiers match.
+        private static int ComparePreRelease(string left, string right)
+        {
+            // Build metadata does not contribute to semantic version precedence.
+            int leftMetadata = left.IndexOf('+');
+            if (leftMetadata >= 0)
+                left = left.Substring(0, leftMetadata);
+            int rightMetadata = right.IndexOf('+');
+            if (rightMetadata >= 0)
+                right = right.Substring(0, rightMetadata);
+
+            string[] leftParts = left.Split('.');
+            string[] rightParts = right.Split('.');
+            for (int i = 0; i < Math.Min(leftParts.Length, rightParts.Length); i++)
+            {
+                bool leftNumeric = IsNumeric(leftParts[i]);
+                bool rightNumeric = IsNumeric(rightParts[i]);
+                if (leftNumeric != rightNumeric)
+                    return leftNumeric ? -1 : 1;
+
+                if (leftNumeric)
+                {
+                    int length = leftParts[i].Length.CompareTo(rightParts[i].Length);
+                    if (length != 0)
+                        return length;
+                }
+
+                int result = StringComparer.Ordinal.Compare(leftParts[i], rightParts[i]);
+                if (result != 0)
+                    return result;
+            }
+
+            return leftParts.Length.CompareTo(rightParts.Length);
         }
     }
 }
