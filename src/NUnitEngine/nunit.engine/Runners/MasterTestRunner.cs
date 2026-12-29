@@ -175,6 +175,7 @@ namespace NUnit.Engine.Runners
             public Timer? Timer { get; set; }
             public RunStopState Stop { get; } = new RunStopState();
             public bool ExecutionStarted { get; set; }
+            public bool TimedOut { get; set; }
 
             public void StopTimer()
             {
@@ -601,7 +602,8 @@ namespace NUnit.Engine.Runners
             }
         }
 
-        private void EndRun()
+        // Returns whether this run's own timeout fired before the run ended.
+        private bool EndRun()
         {
             RunState? run;
             lock (_runLock)
@@ -612,6 +614,7 @@ namespace NUnit.Engine.Runners
                 Volatile.Write(ref _runInProgress, 0);
             }
             run?.Completed.Set();
+            return run?.TimedOut ?? false;
         }
 
         private void StopRunTimer()
@@ -739,7 +742,9 @@ namespace NUnit.Engine.Runners
 
             // End the run before sending the final event, so that a listener
             // may respond to it by calling Explore, Reload or another run.
-            EndRun();
+            // Report the run timeout separately from ordinary cancellation.
+            if (EndRun())
+                finalResult.Xml.AddAttribute("timed-out", "true");
 
             _eventDispatcher.OnTestEvent(finalResult.Xml.OuterXml);
 
@@ -755,6 +760,8 @@ namespace NUnit.Engine.Runners
             {
                 if (!ReferenceEquals(_currentRun, run))
                     return;
+
+                run.TimedOut = true;
 
                 // Capture only the runner associated with this timer.
                 runner = RecordStopRequest();

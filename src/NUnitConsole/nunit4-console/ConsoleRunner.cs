@@ -48,6 +48,8 @@ namespace NUnit.ConsoleRunner
         //public static readonly int FIXTURE_NOT_FOUND = -3;    //No longer in use
         public static readonly int INVALID_TEST_FIXTURE = -4;
         //public static readonly int UNLOAD_ERROR = -5;         //No longer in use
+        /// <summary>A test run exceeded the timeout specified for the entire run.</summary>
+        public static readonly int TEST_RUN_TIMEOUT = -6;
         public static readonly int UNEXPECTED_ERROR = -100;
 
         private readonly ITestEngine _engine;
@@ -392,6 +394,10 @@ namespace NUnit.ConsoleRunner
                 {
                     writer.WriteLine(ColorStyle.Warning, Environment.NewLine + ExceptionHelper.BuildMessage(unloadException));
                 }
+
+                // A timed-out run has incomplete results, even if some tests failed.
+                if (result.GetAttribute("timed-out") == "true")
+                    return ConsoleRunner.TEST_RUN_TIMEOUT;
 
                 if (summary.UnexpectedError)
                     return ConsoleRunner.UNEXPECTED_ERROR;

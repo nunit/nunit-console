@@ -66,6 +66,9 @@ In-process execution now uses an agent, just as separate processes do. The bundl
 ### Explore Reports Tests That Are Not Runnable
 `--explore` now lists on stderr the tests the framework marked as not runnable, such as test cases whose `TestCaseSource` threw, with the reason and any stack trace. It also returns the code a run of the same tests would return: the number of such tests, or `-4` (`INVALID_TEST_FIXTURE`) if a fixture is not runnable, or `-2` (`INVALID_ASSEMBLY`) if an assembly is not. Previously it always returned `0`. Stdout and any requested explore output files are unchanged.
 
+### Test Run Timeout Exit Code
+When `--testRunTimeout` expires, the console returns `-6` (`TEST_RUN_TIMEOUT`) even if some tests have already failed. On systems that truncate process exit codes to eight bits, this is reported as `250`. The engine adds `timed-out="true"` to the final `test-run` XML element when the run's own timer fires. The existing `--stoponerror` exit codes are unchanged.
+
 ### Bundled Extensions
 The `NUnit.Console` package, which combined the console runner with a set of extensions, is no longer published. Install `NUnit.ConsoleRunner`, and then any of these extensions you need:
 * NUnit Project Loader
