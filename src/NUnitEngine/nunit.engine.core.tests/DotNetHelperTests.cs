@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -27,10 +28,32 @@ namespace NUnit.Engine
         }
 
         [Test]
-        public static void CanIssueDotNetCommand([Values] bool x86)
+        public static void RuntimeDiscoveryMatchesDotNet([Values] bool x86)
         {
-            var output = DotNet.DotnetCommand("--help", x86);
-            Assert.That(output.Count(), Is.GreaterThan(0));
+            // Compare with the real host in this test process, outside assembly resolution.
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = DotNet.GetDotnetExecutable(x86),
+                Arguments = "--list-runtimes",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                CreateNoWindow = true
+            });
+
+            var output = process.StandardOutput.ReadToEndAsync();
+            if (!process.WaitForExit(10000))
+            {
+                process.Kill();
+                Assert.Fail("The .NET host did not finish listing runtimes.");
+            }
+
+            Assert.That(process.ExitCode, Is.Zero);
+            Assert.That(output.Wait(10000), Is.True);
+            var listed = output.Result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(DotNet.RuntimeInfo.Parse).ToArray();
+            var discovered = DotNet.GetAllRuntimes(DotNet.GetInstallDirectory(x86)).ToArray();
+            Assert.That(discovered.Select(r => (r.Name, r.PackageVersion)),
+                Is.EqualTo(listed.Select(r => (r.Name, r.PackageVersion))));
         }
 
         [TestCaseSource(nameof(RuntimeCases))]
