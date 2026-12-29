@@ -320,8 +320,7 @@ namespace NUnit.Engine.Runners
 
             _forcedStopRequested = true;
             _currentRun.Stop.Request();
-            if (_currentRun.ExecutionStarted)
-                _engineRunner?.ForcedStop();
+            _engineRunner?.ForcedStop();
         }
 
         /// <summary>
