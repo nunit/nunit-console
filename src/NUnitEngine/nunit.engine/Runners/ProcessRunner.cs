@@ -24,10 +24,27 @@ namespace NUnit.Engine.Runners
         private ITestAgent? _agent;
         private ITestEngineRunner? _remoteRunner;
         private TestEngineResult? _preRunAcquisitionFailure;
+        private bool OperationFailed { get; set; }
 
         // Set by ForcedStop when it kills the agent process. Until the agent is
         // released, a failed run is reported as cancelled and Unload skips the dead agent.
         private volatile bool _agentTerminated;
+
+        // A modern in-process agent cannot unload the test assembly and reset its
+        // framework's static state as a separate process can. Reuse its loaded
+        // runner to preserve test IDs and the results of discovery.
+        internal override bool RetainAfterOperation
+        {
+            get
+            {
+#if NETFRAMEWORK
+                return false;
+#else
+                return !_disposed && !_agentTerminated && !OperationFailed && _remoteRunner is not null &&
+                    _agent is not null && _agency.IsInProcessAgent(_agent);
+#endif
+            }
+        }
 
         public ProcessRunner(IServiceLocator services, TestPackage package) : base(services, package)
         {
@@ -52,6 +69,7 @@ namespace NUnit.Engine.Runners
             }
             catch (Exception e)
             {
+                OperationFailed = true;
                 log.Error("Failed to run remote tests {0}", ExceptionHelper.BuildMessageAndStackTrace(e));
                 return CreateFailedResult(e);
             }
@@ -147,6 +165,7 @@ namespace NUnit.Engine.Runners
             }
             catch (Exception e)
             {
+                OperationFailed = true;
                 log.Error("Failed to count remote tests {0}", ExceptionHelper.BuildMessageAndStackTrace(e));
 
                 // If acquisition failed during the count for this run, report
@@ -209,6 +228,7 @@ namespace NUnit.Engine.Runners
             }
             catch (Exception e)
             {
+                OperationFailed = true;
                 log.Error("Failed to run remote tests {0}", ExceptionHelper.BuildMessageAndStackTrace(e));
                 return CreateFailedResult(e);
             }

@@ -200,6 +200,18 @@ namespace NUnit.Engine.Runners
         }
 
         /// <summary>
+        /// Whether a loaded runner must remain alive between operations to preserve
+        /// the identity of the tests it discovered.
+        /// </summary>
+        internal virtual bool RetainAfterOperation => false;
+
+        /// <summary>
+        /// Completes a successful operation, releasing any subordinate runners that
+        /// need not be retained. Returns true if this runner should be retained.
+        /// </summary>
+        internal virtual bool CompleteOperation() => RetainAfterOperation;
+
+        /// <summary>
         /// Run the tests in the TestPackage, loading the package
         /// if this has not already been done.
         /// </summary>
