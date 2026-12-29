@@ -13,7 +13,13 @@ namespace NUnit.Engine.Communication.Protocols
 {
     public class BinarySerializationProtocolTests
     {
-        private BinarySerializationProtocol _wireProtocol = new BinarySerializationProtocol();
+        private BinarySerializationProtocol _wireProtocol;
+
+        [SetUp]
+        public void CreateProtocol()
+        {
+            _wireProtocol = new BinarySerializationProtocol();
+        }
 
         [Test]
         public void WriteAndReadBytes()
@@ -111,6 +117,27 @@ namespace NUnit.Engine.Communication.Protocols
 
             for (int i = 0; i < commands.Length; i++)
                 Assert.That(received[i].Code, Is.EqualTo(commands[i]));
+        }
+
+        [Test]
+        public void LargeMessageIsAllowed()
+        {
+            // Only the length is sent, so the message isn't complete. The result of
+            // a big test run with a lot of output may be hundreds of megabytes.
+            var length = new byte[] { 0x20, 0, 0, 0 }; // 512 MB
+
+            Assert.That(_wireProtocol.Decode(length), Is.Empty);
+        }
+
+        [Test]
+        public void MessageOverTheLimitIsRejected()
+        {
+            _wireProtocol.MaxMessageLength = 100;
+
+            Assert.That(() => _wireProtocol.Encode(new TestEngineMessage("CMD1", new string('x', 200))),
+                Throws.Exception.With.Message.Contains("too big"));
+            Assert.That(() => _wireProtocol.Decode(new byte[] { 0, 0, 0, 200 }),
+                Throws.Exception.With.Message.Contains("too big"));
         }
 
         private void ComparePackages(TestPackage newPackage, TestPackage oldPackage)

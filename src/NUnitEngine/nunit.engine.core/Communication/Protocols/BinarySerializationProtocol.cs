@@ -27,9 +27,9 @@ namespace NUnit.Engine.Communication.Protocols
         private const int MSG_CODE_SIZE = 4;
 
         /// <summary>
-        /// Maximum length of a message.
+        /// Maximum length of a message. Internal to allow tests to use a smaller value.
         /// </summary>
-        private const int MAX_MESSAGE_LENGTH = 128 * 1024 * 1024; //128 Megabytes.
+        internal int MaxMessageLength { get; set; } = 1024 * 1024 * 1024; //1 Gigabyte.
 
         /// <summary>
         /// This MemoryStream object is used to collect receiving bytes to build messages.
@@ -55,8 +55,8 @@ namespace NUnit.Engine.Communication.Protocols
             int messageLength = dataLength + MSG_CODE_SIZE;
 
             //Check message length
-            if (messageLength > MAX_MESSAGE_LENGTH)
-                throw new Exception("Message is too big (" + messageLength + " bytes). Max allowed length is " + MAX_MESSAGE_LENGTH + " bytes.");
+            if (messageLength > MaxMessageLength)
+                throw new Exception("Message is too big (" + messageLength + " bytes). Max allowed length is " + MaxMessageLength + " bytes.");
 
             //Create a byte array including the length of the message (4 bytes) and serialized message content
             var bytes = new byte[messageLength + MSG_LENGTH_SIZE];
@@ -121,8 +121,8 @@ namespace NUnit.Engine.Communication.Protocols
 
             //Read length of the message
             var messageLength = ReadInt32(_receiveMemoryStream);
-            if (messageLength > MAX_MESSAGE_LENGTH)
-                throw new Exception("Message is too big (" + messageLength + " bytes). Max allowed length is " + MAX_MESSAGE_LENGTH + " bytes.");
+            if (messageLength > MaxMessageLength)
+                throw new Exception("Message is too big (" + messageLength + " bytes). Max allowed length is " + MaxMessageLength + " bytes.");
 
             //If message is zero-length (It must not be but good approach to check it)
             if (messageLength == 0)

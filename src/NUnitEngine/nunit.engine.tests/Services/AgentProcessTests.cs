@@ -14,14 +14,14 @@ namespace NUnit.Engine.Services
         private TestAgency _agency;
         private TestPackage _package;
         private readonly static Guid AGENT_ID = Guid.NewGuid();
-        private const string REMOTING_URL = "tcp://127.0.0.1:1234/TestAgency";
-        private readonly string REQUIRED_ARGS = $"{AGENT_ID} {REMOTING_URL} --pid={Process.GetCurrentProcess().Id}";
+        private const string TCP_END_POINT = "127.0.0.1:1234";
+        private readonly string REQUIRED_ARGS = $"{AGENT_ID} {TCP_END_POINT} --pid={Process.GetCurrentProcess().Id}";
 
         [SetUp]
         public void SetUp()
         {
             _agency = Substitute.For<TestAgency>();
-            _agency.RemotingUrl.ReturnsForAnyArgs(REMOTING_URL);
+            _agency.TcpEndPoint.ReturnsForAnyArgs(TCP_END_POINT);
             _package = new TestPackage("junk.dll");
             // Only required setting, some tests may change this
             _package.Settings[EnginePackageSettings.TargetRuntimeFramework] = "net-4.5";
@@ -57,6 +57,7 @@ namespace NUnit.Engine.Services
         [TestCase("mono-4.5")]
         [TestCase("mono-4.0")]
         [TestCase("mono-2.0")]
+        [TestCase("netcore-8.0")]
         public void DefaultValues(string framework)
         {
             _package.Settings[EnginePackageSettings.TargetRuntimeFramework] = framework;
@@ -79,6 +80,10 @@ namespace NUnit.Engine.Services
                 Assert.That(startInfo.FileName, Is.EqualTo(RuntimeFramework.MonoExePath));
                 Assert.That(startInfo.Arguments, Is.EqualTo(
                     $"{monoOptions} \"{process.AgentExePath}\" {process.AgentArgs}"));
+            }
+            else if (targetRuntime.Runtime == RuntimeType.NetCore)
+            {
+                Assert.That(startInfo.Arguments, Is.EqualTo($"\"{process.AgentExePath}\" {process.AgentArgs}"));
             }
             else
             {

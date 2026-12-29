@@ -17,10 +17,6 @@
     <Description>Agent used to run X86 tests out of process under .NET framework</Description>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)'=='net462'">
-    <Reference Include="System.Runtime.Remoting" />
-  </ItemGroup>
-  
   <ItemGroup>
     <Compile Include="..\nunit-agent\AgentExitCodes.cs" Link="AgentExitCodes.cs" />
     <Compile Include="..\nunit-agent\Program.cs" Link="Program.cs" />
