@@ -2,6 +2,7 @@
 
 using System;
 using System.Linq;
+using System.Threading;
 using NSubstitute;
 using NSubstitute.ClearExtensions;
 using NUnit.Common;
@@ -95,6 +96,56 @@ namespace NUnit.Engine.Runners
             _masterTestRunner.CountTestCases(TestFilter.Empty);
 
             _services.TestRunnerFactory.ReceivedWithAnyArgs(1).MakeTestRunner(default!);
+        }
+
+        [Test]
+        public void StopBeforeEngineRunnerCreationIsRetained([Values] bool force)
+        {
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            int stopCalls = 0;
+            int uncontrolledRuns = 0;
+            _engineRunner.When(r => r.RequestStop()).Do(_ => Interlocked.Increment(ref stopCalls));
+            _engineRunner.When(r => r.ForcedStop()).Do(_ => Interlocked.Increment(ref stopCalls));
+            _engineRunner.Run(Arg.Any<ITestEventListener>(), Arg.Any<TestFilter>()).Returns(_ =>
+            {
+                if (Volatile.Read(ref stopCalls) == 0)
+                    Interlocked.Increment(ref uncontrolledRuns);
+                return new TestEngineResult();
+            });
+            _services.TestRunnerFactory.MakeTestRunner(Arg.Any<TestPackage>()).Returns(_ =>
+            {
+                entered.Set();
+                if (!release.Wait(WAIT_TIMEOUT))
+                    throw new TimeoutException("Runner construction was not released");
+                return _engineRunner;
+            });
+
+            var run = _masterTestRunner.RunAsync(null, TestFilter.Empty);
+            try
+            {
+                Assert.That(entered.Wait(WAIT_TIMEOUT), Is.True, "The factory was not entered");
+                Assert.That(_masterTestRunner.IsTestRunning, Is.True);
+                if (force)
+                    _masterTestRunner.ForcedStop();
+                else
+                    _masterTestRunner.RequestStop();
+            }
+            finally
+            {
+                release.Set();
+                Assert.That(run.Wait(WAIT_TIMEOUT), Is.True, "The released run did not finish");
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(uncontrolledRuns, Is.Zero, "The early stop was lost and execution proceeded");
+                Assert.That(run.Result.SelectNodes("test-suite[@label='Cancelled']")!.Count, Is.EqualTo(_testFiles.Length));
+                Assert.That(_masterTestRunner.IsTestRunning, Is.False);
+            });
+
+            _masterTestRunner.Run(null, TestFilter.Empty);
+            Assert.That(uncontrolledRuns, Is.EqualTo(1), "A later independent run inherited the stop");
         }
 
         [Test]

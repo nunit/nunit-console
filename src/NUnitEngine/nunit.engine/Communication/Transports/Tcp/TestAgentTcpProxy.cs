@@ -3,6 +3,7 @@
 using System;
 using System.ComponentModel;
 using System.Net.Sockets;
+using NUnit.Engine.Runners;
 using NUnit.Engine.Communication.Messages;
 using NUnit.Engine.Communication.Protocols;
 
@@ -15,6 +16,7 @@ namespace NUnit.Engine.Communication.Transports.Tcp
     internal class TestAgentTcpProxy : ITestAgent, ITestEngineRunner
     {
         private Socket _socket;
+        private readonly object _sendLock = new object();
         private BinarySerializationProtocol _wireProtocol = new BinarySerializationProtocol();
 
         public TestAgentTcpProxy(Socket socket, Guid id)
@@ -69,7 +71,23 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         public TestEngineResult Run(ITestEventListener listener, TestFilter filter)
         {
-            SendCommandMessage(MessageCode.RunCommand, filter.Text);
+            return RunWithStop(listener, filter, null, null);
+        }
+
+        /// <summary>
+        /// Orders the final stop check and the run command against stop commands
+        /// on the same connection. If a stop wins, no run command is sent.
+        /// </summary>
+        internal TestEngineResult RunWithStop(ITestEventListener listener, TestFilter filter,
+            RunStopState? stop, TestPackage? package)
+        {
+            lock (_sendLock)
+            {
+                if (stop?.IsRequested == true && package is not null)
+                    return RunStopState.Cancelled(package);
+
+                SendCommandMessage(MessageCode.RunCommand, filter.Text);
+            }
 
             return TestRunResult(listener);
         }
@@ -115,7 +133,8 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         private void SendCommandMessage(string command, string? data = null)
         {
-            _socket.Send(_wireProtocol.Encode(new TestEngineMessage(command, data)));
+            lock (_sendLock)
+                _socket.Send(_wireProtocol.Encode(new TestEngineMessage(command, data)));
         }
 
         private string CommandResult()

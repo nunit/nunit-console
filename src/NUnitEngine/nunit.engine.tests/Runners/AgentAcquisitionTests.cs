@@ -1,6 +1,7 @@
 // Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
+using System.Threading;
 using System.Xml;
 using NSubstitute;
 using NUnit.Common;
@@ -117,6 +118,192 @@ namespace NUnit.Engine.Runners
                 Assert.That(runner.Run(null, TestFilter.Empty).GetAttribute("result"), Is.EqualTo("Failed"));
                 _agency.Received(1).GetAgent(leaf);
             }
+        }
+
+        [Test]
+        public void StopDuringAgentStartupIsRetained([Values] bool force, [Values] bool explicitLimit, [Values] bool waitingForRunner)
+        {
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            var package = new TestPackage("starting.dll");
+            if (explicitLimit)
+                package.AddSetting(SettingDefinitions.MaxAgents.WithValue(1), true);
+            var leaf = package.SubPackages[0];
+
+            int stopCalls = 0;
+            int uncontrolledRuns = 0;
+            var remoteRunner = Substitute.For<ITestEngineRunner>();
+            remoteRunner.CountTestCases(TestFilter.Empty).Returns(1);
+            remoteRunner.When(r => r.RequestStop()).Do(_ => Interlocked.Increment(ref stopCalls));
+            remoteRunner.When(r => r.ForcedStop()).Do(_ => Interlocked.Increment(ref stopCalls));
+            remoteRunner.Run(Arg.Any<ITestEventListener>(), TestFilter.Empty).Returns(_ =>
+            {
+                if (Volatile.Read(ref stopCalls) == 0)
+                    Interlocked.Increment(ref uncontrolledRuns);
+                return new TestEngineResult($"<test-suite type='Assembly' id='{leaf.ID}' name='{leaf.Name}' result='Passed' testcasecount='1' total='1' passed='1' failed='0' />");
+            });
+
+            void WaitAtStartupGate()
+            {
+                entered.Set();
+                if (!release.Wait(10000))
+                    throw new TimeoutException("Agent startup was not released");
+            }
+
+            var agent = Substitute.For<ITestAgent>();
+            agent.Id.Returns(Guid.NewGuid());
+            agent.CreateRunner(leaf).Returns(_ =>
+            {
+                if (waitingForRunner)
+                    WaitAtStartupGate();
+                return remoteRunner;
+            });
+            // Model a provider that cannot terminate an agent, so forced stop must be forwarded.
+            _agency.TerminateAgent(agent).Returns(false);
+            _agency.GetAgent(leaf).Returns(_ =>
+            {
+                if (!waitingForRunner)
+                    WaitAtStartupGate();
+                return agent;
+            });
+
+            using var master = new MasterTestRunner(_services, package);
+            var run = master.RunAsync(null, TestFilter.Empty);
+            try
+            {
+                Assert.That(entered.Wait(10000), Is.True, "Agent startup did not reach the gate");
+                if (force)
+                    master.ForcedStop();
+                else
+                    master.RequestStop();
+            }
+            finally
+            {
+                release.Set();
+                Assert.That(run.Wait(10000), Is.True, "The released run did not finish");
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(uncontrolledRuns, Is.Zero, "The startup stop was lost and execution proceeded");
+                Assert.That(run.Result.SelectSingleNode("test-suite/@label")?.Value, Is.EqualTo("Cancelled"));
+            });
+            remoteRunner.DidNotReceive().Run(Arg.Any<ITestEventListener>(), TestFilter.Empty);
+            _agency.Received(1).ReturnAgent(agent);
+        }
+
+        [Test]
+        public void StopDuringPreCountDoesNotAcquireFurtherAssemblies([Values] bool force)
+        {
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            var package = new TestPackage(MultipleAssemblies);
+            var first = package.SubPackages[0];
+            var remaining = package.SubPackages[1];
+            _services.TestRunnerFactory.MakeTestRunner(Arg.Any<TestPackage>()).Returns(c =>
+            {
+                var requested = c.Arg<TestPackage>();
+                var leaves = requested.Select(p => !p.HasSubPackages);
+                return leaves.Count > 1
+                    ? new AggregatingTestRunner(_services, requested, 1)
+                    : (ITestEngineRunner)new ProcessRunner(_services, leaves[0]);
+            });
+
+            var firstAgent = CreateHealthyAgent(first);
+            _agency.GetAgent(first).Returns(_ =>
+            {
+                entered.Set();
+                if (!release.Wait(10000))
+                    throw new TimeoutException("Pre-count acquisition was not released");
+                return firstAgent;
+            });
+            CreateHealthyAgent(remaining);
+
+            using var master = new MasterTestRunner(_services, package);
+            var run = master.RunAsync(null, TestFilter.Empty);
+            try
+            {
+                Assert.That(entered.Wait(10000), Is.True);
+                if (force)
+                    master.ForcedStop();
+                else
+                    master.RequestStop();
+            }
+            finally
+            {
+                release.Set();
+                Assert.That(run.Wait(10000), Is.True);
+            }
+
+            _agency.DidNotReceive().GetAgent(remaining);
+            _agency.Received(1).ReturnAgent(firstAgent);
+            Assert.That(run.Result.SelectNodes("test-suite[@label='Cancelled']")!.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void StopDoesNotStartAQueuedAssembly([Values] bool force)
+        {
+            using var firstStarted = new ManualResetEventSlim();
+            using var firstStopped = new ManualResetEventSlim();
+            using var releaseFirst = new ManualResetEventSlim();
+            var package = new TestPackage(MultipleAssemblies);
+            package.AddSetting(SettingDefinitions.MaxAgents.WithValue(1), true);
+            var first = package.SubPackages[0];
+            var queued = package.SubPackages[1];
+            _services.TestRunnerFactory.MakeTestRunner(Arg.Any<TestPackage>()).Returns(c =>
+            {
+                var requestedPackage = c.Arg<TestPackage>();
+                var leaves = requestedPackage.Select(p => !p.HasSubPackages);
+                return leaves.Count > 1
+                    ? new AggregatingTestRunner(_services, requestedPackage, 1)
+                    : (ITestEngineRunner)new ProcessRunner(_services, leaves[0]);
+            });
+
+            var firstAgent = CreateHealthyAgent(first);
+            var firstRunner = firstAgent.CreateRunner(first);
+            firstRunner.When(r => r.RequestStop()).Do(_ => firstStopped.Set());
+            firstRunner.When(r => r.ForcedStop()).Do(_ => firstStopped.Set());
+            firstRunner.Run(Arg.Any<ITestEventListener>(), TestFilter.Empty).Returns(_ =>
+            {
+                firstStarted.Set();
+                if (!releaseFirst.Wait(10000))
+                    throw new TimeoutException("The first assembly was not released");
+                return new TestEngineResult($"<test-suite type='Assembly' id='{first.ID}' name='{first.Name}' result='Failed' label='Cancelled' total='0' passed='0' failed='0' />");
+            });
+
+            int queuedRuns = 0;
+            var queuedAgent = CreateHealthyAgent(queued);
+            queuedAgent.CreateRunner(queued).Run(Arg.Any<ITestEventListener>(), TestFilter.Empty).Returns(_ =>
+            {
+                Interlocked.Increment(ref queuedRuns);
+                return new TestEngineResult($"<test-suite type='Assembly' id='{queued.ID}' name='{queued.Name}' result='Passed' total='1' passed='1' failed='0' />");
+            });
+
+            using var master = new MasterTestRunner(_services, package);
+            var run = master.RunAsync(null, TestFilter.Empty);
+            try
+            {
+                Assert.That(firstStarted.Wait(10000), Is.True, "The first assembly did not start");
+                _agency.DidNotReceive().GetAgent(queued);
+                if (force)
+                    master.ForcedStop();
+                else
+                    master.RequestStop();
+                Assert.That(firstStopped.Wait(10000), Is.True, "The active assembly did not receive the stop");
+            }
+            finally
+            {
+                releaseFirst.Set();
+                Assert.That(run.Wait(10000), Is.True, "The released run did not finish");
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(queuedRuns, Is.Zero, "An assembly that was still queued at stop entered execution");
+                Assert.That(run.Result.SelectSingleNode($"test-suite[@id='{queued.ID}']/@label")?.Value, Is.EqualTo("Cancelled"));
+            });
+            _agency.DidNotReceive().GetAgent(queued);
+            _agency.Received(1).ReturnAgent(firstAgent);
         }
 
         [Test]

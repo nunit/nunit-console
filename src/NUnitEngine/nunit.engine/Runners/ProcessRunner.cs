@@ -1,6 +1,7 @@
 // Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using NUnit.Common;
+using NUnit.Engine.Communication.Transports.Tcp;
 using NUnit.Engine.Services;
 using System;
 using System.Diagnostics.CodeAnalysis;
@@ -142,7 +143,7 @@ namespace NUnit.Engine.Runners
             {
                 CreateAgentAndRunnerIfNeeded();
 
-                return _remoteRunner.CountTestCases(filter);
+                return forRun && IsRunStopRequested ? 0 : _remoteRunner.CountTestCases(filter);
             }
             catch (Exception e)
             {
@@ -178,7 +179,12 @@ namespace NUnit.Engine.Runners
             {
                 CreateAgentAndRunnerIfNeeded();
 
-                var result = _remoteRunner.Run(listener, filter);
+                if (IsRunStopRequested)
+                    return RunStopState.Cancelled(TestPackage);
+
+                var result = _remoteRunner is TestAgentTcpProxy proxy
+                    ? proxy.RunWithStop(listener, filter, CurrentRunStop, TestPackage)
+                    : _remoteRunner.Run(listener, filter);
                 var doc = result.Xml.OwnerDocument.ShouldNotBeNull();
                 var resultSettings = result.Xml.SelectSingleNode("settings");
 
@@ -249,6 +255,7 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public override void RequestStop()
         {
+            RecordRunStop();
             try
             {
                 _remoteRunner?.RequestStop();
@@ -266,6 +273,7 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public override void ForcedStop()
         {
+            RecordRunStop();
             var agent = _agent;
             if (agent is null)
                 return;
