@@ -285,18 +285,24 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public void RequestStop()
         {
+            ITestEngineRunner? runner;
             lock (_runLock)
-                RequestStopCurrentRun();
+                runner = RecordStopRequest();
+
+            // The call can block waiting for the run to finish. The run owns a
+            // fresh engine runner, so capture it and release the lifetime lock.
+            runner?.RequestStop();
         }
 
-        private void RequestStopCurrentRun()
+        // Called under _runLock. Record the stop even during pre-count or runner
+        // construction, and capture the runner belonging to this run if active.
+        private ITestEngineRunner? RecordStopRequest()
         {
             if (_currentRun is null)
-                return;
+                return null;
 
             _currentRun.Stop.Request();
-            if (_currentRun.ExecutionStarted)
-                _engineRunner?.RequestStop();
+            return _currentRun.ExecutionStarted ? _engineRunner : null;
         }
 
         /// <summary>
@@ -744,14 +750,17 @@ namespace NUnit.Engine.Runners
         {
             // The timer may fire just as its run ends, or that run may end and
             // another start while this handler runs. Act only on our own run.
+            ITestEngineRunner? runner;
             lock (_runLock)
             {
                 if (!ReferenceEquals(_currentRun, run))
                     return;
 
-                // Stop only the run associated with this timer.
-                RequestStopCurrentRun();
+                // Capture only the runner associated with this timer.
+                runner = RecordStopRequest();
             }
+
+            runner?.RequestStop();
 
             if (run.Completed.Wait(StopWaitTimeout))
                 return;

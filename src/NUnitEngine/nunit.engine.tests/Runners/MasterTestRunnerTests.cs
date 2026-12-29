@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Xml;
 using NUnit.Common;
 using NUnit.Framework;
@@ -145,6 +146,43 @@ namespace NUnit.Engine.Runners
                 _engineRunner.Received().RequestStop();
                 _engineRunner.Received().ForcedStop();
             }
+        }
+
+        [Test]
+        public void RequestStopAllowsRunToFinishWhileStopCallIsPending()
+        {
+            using var runStarted = new ManualResetEventSlim();
+            using var stopEntered = new ManualResetEventSlim();
+            using var releaseStop = new ManualResetEventSlim();
+
+            StubRun(_ =>
+            {
+                runStarted.Set();
+                stopEntered.Wait(WAIT_TIMEOUT);
+            });
+            _engineRunner.When(r => r.RequestStop()).Do(_ =>
+            {
+                stopEntered.Set();
+                releaseStop.Wait(WAIT_TIMEOUT * 2);
+            });
+
+            var run = _masterTestRunner.RunAsync(null, TestFilter.Empty);
+            Assert.That(runStarted.Wait(WAIT_TIMEOUT), "The run did not start");
+            var stop = Task.Run(() => _masterTestRunner.RequestStop());
+            bool completedWhileStopWasPending;
+            try
+            {
+                Assert.That(stopEntered.Wait(WAIT_TIMEOUT), "The lower runner did not receive the stop");
+                completedWhileStopWasPending = run.Wait(WAIT_TIMEOUT / 2);
+            }
+            finally
+            {
+                releaseStop.Set();
+                Assert.That(stop.Wait(WAIT_TIMEOUT), "The stop call did not return");
+                Assert.That(run.Wait(WAIT_TIMEOUT), "The run did not finish after releasing stop");
+            }
+
+            Assert.That(completedWhileStopWasPending, Is.True, "The run cannot finish while the cooperative stop is pending");
         }
 
         [Test]
@@ -292,6 +330,8 @@ namespace NUnit.Engine.Runners
         {
             using var stopRequested = new ManualResetEventSlim();
             using var secondRunStarted = new ManualResetEventSlim();
+            using var firstRequestFinished = new ManualResetEventSlim();
+            bool releasedBySecondRun = false;
             int requests = 0;
             int runs = 0;
 
@@ -301,7 +341,8 @@ namespace NUnit.Engine.Runners
                 if (Interlocked.Increment(ref requests) == 1)
                 {
                     stopRequested.Set();
-                    secondRunStarted.Wait(WAIT_TIMEOUT);
+                    releasedBySecondRun = secondRunStarted.Wait(WAIT_TIMEOUT);
+                    firstRequestFinished.Set();
                 }
             });
             StubRun(_ =>
@@ -325,6 +366,8 @@ namespace NUnit.Engine.Runners
                 Assert.That(stopRequested.IsSet, "The first run's timeout did not fire");
 
                 runner.Run(null, TestFilter.Empty);
+                Assert.That(firstRequestFinished.Wait(WAIT_TIMEOUT), "The original request did not finish");
+                Assert.That(releasedBySecondRun, Is.True, "The next run could not start while the earlier stop was pending");
                 Thread.Sleep(300); // Let the first run's timeout handler finish.
 
                 _engineRunner.DidNotReceive().ForcedStop();
