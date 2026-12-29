@@ -1,4 +1,4 @@
-﻿// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
+// Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
 using System.Collections.Generic;
@@ -35,6 +35,7 @@ namespace NUnit.Engine.Runners
         // node for a project or if that responsibility can be delegated to the individual
         // runners it creates.
         private List<ITestEngineRunner> _runners;
+        private readonly object _runnersLock = new object();
 
         // Exceptions from unloading individual runners are caught and rethrown
         // on AggregatingTestRunner disposal, to allow TestResults to be
@@ -54,11 +55,15 @@ namespace NUnit.Engine.Runners
             {
                 if (_runners == null)
                 {
-                    _runners = new List<ITestEngineRunner>();
-                    foreach (var subPackage in TestPackage.Select(p => !p.HasSubPackages()))
+                    var runners = new List<ITestEngineRunner>();
+                    foreach (var package in TestPackage.Select(p => !p.HasSubPackages()))
                     {
-                        _runners.Add(CreateRunner(subPackage));
+                        var runner = CreateRunner(package);
+                        runners.Add(runner);
                     }
+
+                    lock (_runnersLock)
+                        _runners = runners;
                 }
 
                 return _runners;
@@ -156,16 +161,22 @@ namespace NUnit.Engine.Runners
                 RunTestsInParallel(listener, filter, results, disposeRunners);
             }
 
-            if (disposeRunners) Runners.Clear();
+            if (disposeRunners)
+            {
+                lock (_runnersLock)
+                    Runners.Clear();
+            }
 
             return ResultHelper.Merge(results);
         }
 
         private void RunTestsSequentially(ITestEventListener listener, TestFilter filter, List<TestEngineResult> results, bool disposeRunners)
         {
+            var packages = TestPackage.Select(p => !p.HasSubPackages());
+            int index = 0;
             foreach (ITestEngineRunner runner in Runners)
             {
-                var task = new TestExecutionTask(runner, listener, filter, disposeRunners);
+                var task = new TestExecutionTask(runner, listener, filter, disposeRunners, CurrentRunStop, packages[index++]);
                 task.Execute();
                 LogResultsFromTask(task, results, _unloadExceptions);
             }
@@ -176,9 +187,11 @@ namespace NUnit.Engine.Runners
             var workerPool = new ParallelTaskWorkerPool(LevelOfParallelism);
             var tasks = new List<TestExecutionTask>();
 
+            var packages = TestPackage.Select(p => !p.HasSubPackages());
+            int index = 0;
             foreach (ITestEngineRunner runner in Runners)
             {
-                var task = new TestExecutionTask(runner, listener, filter, disposeRunners);
+                var task = new TestExecutionTask(runner, listener, filter, disposeRunners, CurrentRunStop, packages[index++]);
                 tasks.Add(task);
                 workerPool.Enqueue(task);
             }
@@ -196,7 +209,12 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public override void RequestStop()
         {
-            foreach (var runner in Runners)
+            RecordRunStop();
+            ITestEngineRunner[] runners;
+            lock (_runnersLock)
+                runners = _runners?.ToArray() ?? Array.Empty<ITestEngineRunner>();
+
+            foreach (var runner in runners)
                 runner.RequestStop();
         }
 
@@ -206,7 +224,12 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public override void ForcedStop()
         {
-            foreach (var runner in Runners)
+            RecordRunStop();
+            ITestEngineRunner[] runners;
+            lock (_runnersLock)
+                runners = _runners?.ToArray() ?? Array.Empty<ITestEngineRunner>();
+
+            foreach (var runner in runners)
                 runner.ForcedStop();
         }
 
@@ -226,7 +249,8 @@ namespace NUnit.Engine.Runners
                 }
             }
 
-            Runners.Clear();
+            lock (_runnersLock)
+                Runners.Clear();
 
             if (_unloadExceptions.Count > 0)
                 throw new NUnitEngineUnloadException(_unloadExceptions);

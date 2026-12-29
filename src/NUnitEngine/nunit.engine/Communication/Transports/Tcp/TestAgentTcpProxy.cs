@@ -2,6 +2,7 @@
 
 using System;
 using System.Net.Sockets;
+using NUnit.Engine.Runners;
 using NUnit.Engine.Communication.Messages;
 using NUnit.Engine.Communication.Protocols;
 using NUnit.Engine.Internal;
@@ -96,10 +97,26 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         public TestEngineResult Run(ITestEventListener listener, TestFilter filter)
         {
-            _isRunning = true;
+            return RunWithStop(listener, filter, null, null);
+        }
+
+        /// <summary>
+        /// Orders the final stop check and the run command against stop commands
+        /// on the same connection. If a stop wins, no run command is sent.
+        /// </summary>
+        internal TestEngineResult RunWithStop(ITestEventListener listener, TestFilter filter,
+            RunStopState stop, TestPackage package)
+        {
             try
             {
-                SendCommandMessage(MessageCode.RunCommand, filter.Text);
+                lock (_sendLock)
+                {
+                    if (stop?.IsRequested == true && package != null)
+                        return RunStopState.Cancelled(package);
+
+                    _isRunning = true;
+                    SendCommandMessage(MessageCode.RunCommand, filter.Text);
+                }
 
                 return TestRunResult(listener);
             }
