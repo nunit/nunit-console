@@ -179,6 +179,39 @@ namespace NUnit.Engine.Runners
         }
 
         [Test]
+        public void ExploreWithDifferentFilterIsNotServedFromCache()
+        {
+            var first = new TestFilter("<filter><test>First</test></filter>");
+            var second = new TestFilter("<filter><test>Second</test></filter>");
+
+            _masterTestRunner.Explore(first);
+            _masterTestRunner.Explore(second);
+            _masterTestRunner.Explore(new TestFilter(second.Text));
+
+            _engineRunner.Received(1).Explore(first);
+            _engineRunner.Received(1).Explore(second);
+        }
+
+        [TestCaseSource(nameof(OperationsThatInvalidateExplore))]
+        public void ExploreCacheIsInvalidatedWhenLoadingOrUnloading(Action<ITestRunner> operation)
+        {
+            _masterTestRunner.Explore(TestFilter.Empty);
+            operation(_masterTestRunner);
+            _engineRunner.ClearReceivedCalls();
+
+            _masterTestRunner.Explore(TestFilter.Empty);
+
+            _engineRunner.Received(1).Explore(TestFilter.Empty);
+        }
+
+        private static readonly TestCaseData[] OperationsThatInvalidateExplore =
+        {
+            new TestCaseData(new Action<ITestRunner>(r => r.Load())).SetArgDisplayNames("Load"),
+            new TestCaseData(new Action<ITestRunner>(r => r.Reload())).SetArgDisplayNames("Reload"),
+            new TestCaseData(new Action<ITestRunner>(r => r.Unload())).SetArgDisplayNames("Unload")
+        };
+
+        [Test]
         public void RandomSeedIsAddedWhenNotSpecified()
         {
             var seeds = LeafPackages().Select(p => p.Settings.HasSetting(SettingDefinitions.RandomSeed)

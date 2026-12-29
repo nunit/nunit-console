@@ -40,14 +40,19 @@ namespace NUnit.Engine.Runners
             }
             finally
             {
-                // The runner isn't used again, so release its agent now.
-                try
+                // Only a successfully completed modern in-process runner is reused.
+                // Release other agents immediately, even in a multi-assembly run.
+                if (_result is null || _stop?.IsRequested != false ||
+                    _runner is not TestEngineRunner { RetainAfterOperation: true })
                 {
-                    _runner.Dispose();
-                }
-                catch (Exception e)
-                {
-                    _unloadException = e;
+                    try
+                    {
+                        _runner.Dispose();
+                    }
+                    catch (Exception e)
+                    {
+                        _unloadException = e;
+                    }
                 }
             }
         }

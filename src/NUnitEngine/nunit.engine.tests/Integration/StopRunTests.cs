@@ -92,7 +92,31 @@ namespace NUnit.Engine.Integration
             }
         }
 
-        private ITestRunner CreateRunner()
+#if !NETFRAMEWORK
+        [Test]
+        public void StoppedInProcessRunDoesNotAffectTheNextRun()
+        {
+            var events = new EventCollector();
+            using var runner = CreateRunner(true);
+            var filter = CategoryFilter("Slow");
+            runner.Explore(filter);
+
+            var run = runner.RunAsync(events, filter);
+            Assert.That(events.WaitFor("test-case", "Slow(1)", WAIT_TIMEOUT), () => Describe(events, run));
+            runner.RequestStop();
+            Assert.That(run.Wait(WAIT_TIMEOUT), "The in-process run did not finish");
+            Assert.That(events.Count("test-case"), Is.LessThan(10));
+
+            var nextFilter = new TestFilter("<filter><test>NUnit.TestData.SlowFixture.Slow(1)</test></filter>");
+            var explored = runner.Explore(nextFilter);
+            var result = runner.Run(null, nextFilter);
+            Assert.That(result.GetAttribute("passed"), Is.EqualTo("1"));
+            Assert.That(result.SelectSingleNode("//test-case")!.GetAttribute("id"),
+                Is.EqualTo(explored.SelectSingleNode("//test-case")!.GetAttribute("id")));
+        }
+#endif
+
+        private ITestRunner CreateRunner(bool inProcess = false)
         {
             // Each build of these tests stages the agent for its own runtime.
 #if NETFRAMEWORK
@@ -103,7 +127,10 @@ namespace NUnit.Engine.Integration
             var path = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, $"../testdata/{runtimeDir}/hanging-assembly.dll"));
             Assert.That(File.Exists(path), Is.True, $"Test data not found: {path}");
 
-            return _engine.GetRunner(new TestPackage(path));
+            var package = new TestPackage(path);
+            if (inProcess)
+                package.AddSetting(SettingDefinitions.RequestedAgentName.WithValue("InProcessAgent"), true);
+            return _engine.GetRunner(package);
         }
 
         // Describes what the run did, for failure messages.

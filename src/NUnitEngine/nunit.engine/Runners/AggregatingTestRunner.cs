@@ -32,6 +32,7 @@ namespace NUnit.Engine.Runners
         // runners it creates.
         private List<ITestEngineRunner>? _runners;
         private readonly object _runnersLock = new object();
+        private readonly Dictionary<int, ITestEngineRunner> _retainedRunners = new();
 
         // Exceptions from unloading individual runners are caught and rethrown
         // on AggregatingTestRunner disposal, to allow TestResults to be
@@ -58,15 +59,20 @@ namespace NUnit.Engine.Runners
                 if (_runners is null)
                 {
                     var runners = new List<ITestEngineRunner>();
-                    foreach (var package in TestPackages)
+                    for (int i = 0; i < TestPackages.Count; i++)
                     {
-                        var runner = CreateRunner(package);
+                        var package = TestPackages[i];
+                        var runner = _retainedRunners.TryGetValue(i, out var retained)
+                            ? retained : CreateRunner(package);
                         log.Debug($"Using {runner.GetType()} for {package.Name}");
                         runners.Add(runner);
                     }
 
                     lock (_runnersLock)
+                    {
                         _runners = runners;
+                        _retainedRunners.Clear();
+                    }
                 }
 
                 return _runners;
@@ -115,7 +121,7 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public override void UnloadPackage()
         {
-            foreach (ITestEngineRunner runner in Runners)
+            foreach (ITestEngineRunner runner in ExistingRunners())
             {
                 try
                 {
@@ -165,8 +171,8 @@ namespace NUnit.Engine.Runners
         {
             var results = new List<TestEngineResult>();
 
-            // Each assembly's runner is disposed as soon as it finishes, releasing its
-            // agent for the next assembly. Nothing reuses them after the run.
+            // Each assembly's transient runner is disposed as soon as it finishes,
+            // releasing its agent for the next assembly.
             if (LevelOfParallelism <= 1)
             {
                 RunTestsSequentially(listener, filter, results);
@@ -176,8 +182,7 @@ namespace NUnit.Engine.Runners
                 RunTestsInParallel(listener, filter, results);
             }
 
-            lock (_runnersLock)
-                Runners.Clear();
+            CollectRetainedRunners(true);
 
             return ResultHelper.Merge(results);
         }
@@ -248,24 +253,84 @@ namespace NUnit.Engine.Runners
             foreach (var runner in runners)
                 runner.ForcedStop();
         }
+
+        /// <summary>
+        /// Releases transient children after discovery or counting, retaining only
+        /// the children whose loaded tests must survive the operation.
+        /// </summary>
+        internal override bool CompleteOperation()
+        {
+            CollectRetainedRunners(false);
+            // Without retained children Dispose reports these errors to the master.
+            // If the aggregate remains alive, report completed transient cleanup
+            // errors now instead of deferring them until some later operation.
+            if (_retainedRunners.Count > 0 && _unloadExceptions.Count > 0)
+            {
+                var error = new NUnitEngineUnloadException(_unloadExceptions);
+                log.Error("Error disposing engine runner: {0}", ExceptionHelper.BuildMessageAndStackTrace(error));
+                _unloadExceptions.Clear();
+            }
+            return _retainedRunners.Count > 0;
+        }
+
+        // During a run TestExecutionTask has already disposed transient children.
+        // For other operations we dispose them here, without retaining their agents
+        // just because another assembly in the same package runs in-process.
+        private void CollectRetainedRunners(bool afterRun)
+        {
+            List<ITestEngineRunner>? runners;
+            lock (_runnersLock)
+            {
+                runners = _runners;
+                if (runners is null)
+                    return;
+
+                for (int i = 0; i < runners.Count; i++)
+                    if (runners[i] is TestEngineRunner { RetainAfterOperation: true })
+                        _retainedRunners.Add(i, runners[i]);
+
+                _runners = null;
+            }
+
+            if (!afterRun)
+                foreach (var runner in runners)
+                    if (runner is not TestEngineRunner { RetainAfterOperation: true })
+                        DisposeRunner(runner);
+        }
+
+        // Unloading/disposal must not create a new set of child runners merely to
+        // dispose them. At any time children belong to the active list or the
+        // retained dictionary.
+        private ITestEngineRunner[] ExistingRunners()
+        {
+            lock (_runnersLock)
+                return _runners?.ToArray() ?? new List<ITestEngineRunner>(_retainedRunners.Values).ToArray();
+        }
+
+        private void DisposeRunner(ITestEngineRunner runner)
+        {
+            try
+            {
+                runner.Dispose();
+            }
+            catch (Exception e)
+            {
+                _unloadExceptions.Add(e);
+            }
+        }
+
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
 
-            foreach (var runner in Runners)
-            {
-                try
-                {
-                    runner.Dispose();
-                }
-                catch (Exception e)
-                {
-                    _unloadExceptions.Add(e);
-                }
-            }
+            foreach (var runner in ExistingRunners())
+                DisposeRunner(runner);
 
             lock (_runnersLock)
-                Runners.Clear();
+            {
+                _runners = null;
+                _retainedRunners.Clear();
+            }
 
             if (_unloadExceptions.Count > 0)
                 throw new NUnitEngineUnloadException(_unloadExceptions);

@@ -348,6 +348,19 @@ namespace NUnit.Engine.Services
                 return _agentOwners.ContainsKey(agentId);
         }
 
+        /// <summary>
+        /// Determines whether this exact acquired agent belongs to the in-process
+        /// provider. Runner lifetime decisions use ownership, rather than a package
+        /// setting which may have been supplied by the caller or an earlier run.
+        /// </summary>
+        internal bool IsInProcessAgent(ITestAgent agent)
+        {
+            lock (_agentOwners)
+                return _agentOwners.TryGetValue(agent.Id, out var ownership) &&
+                    ReferenceEquals(ownership.Agent, agent) && !ownership.Returning &&
+                    ownership.Provider is InProcessAgentProvider;
+        }
+
         #endregion
 
         #region Service Overrides

@@ -39,10 +39,10 @@ namespace NUnit.Engine.Runners
         // element, which wraps all the individual assembly and project
         // results.
         //
-        // An engine runner is created for each operation and disposed
-        // when the operation ends, so that test assemblies are not held
-        // between operations. Only the XML results are kept. A run keeps
-        // its engine runner until the run is over. See issue 1425.
+        // Transient engine runners are disposed when each operation ends,
+        // releasing their agents and assemblies (issue 1425). Modern
+        // in-process runners must keep their loaded tests between operations
+        // to preserve the test IDs returned to the caller (issue 2061).
 
         private static readonly Logger log = InternalTrace.GetLogger(typeof(MasterTestRunner));
 
@@ -53,6 +53,8 @@ namespace NUnit.Engine.Runners
         private readonly IProjectService _projectService;
         private ITestRunnerFactory _testRunnerFactory;
         private bool _disposed;
+        private TestEngineResult? _exploreResult;
+        private string? _exploreFilter;
 
         private TestEventDispatcher _eventDispatcher = new TestEventDispatcher();
         private WorkItemTracker _workItemTracker = new WorkItemTracker();
@@ -90,8 +92,8 @@ namespace NUnit.Engine.Runners
             // there is nothing to check for the .NET 8.0 build.
             ValidatePackageSettings(package);
 
-            // Each operation loads the tests again. Use the same seed every
-            // time, so that generated test cases keep the same ids.
+            // Operations that reload tests use the same seed every time,
+            // so that generated test cases keep the same ids.
             EnsureRandomSeeds(package, new Random().Next());
 
             // Agents find their own extensions, so they need the same directories
@@ -150,7 +152,7 @@ namespace NUnit.Engine.Runners
         /// </summary>
         protected bool IsPackageLoaded
         {
-            get { return LoadResult is not null; }
+            get { return LoadResult is not null || _exploreResult is not null; }
         }
 
         // Non-zero while a run is in progress. Set and cleared with
@@ -175,6 +177,7 @@ namespace NUnit.Engine.Runners
             public Timer? Timer { get; set; }
             public RunStopState Stop { get; } = new RunStopState();
             public bool ExecutionStarted { get; set; }
+            public bool ExecutionFinished { get; set; }
             public bool TimedOut { get; set; }
 
             public void StopTimer()
@@ -203,6 +206,7 @@ namespace NUnit.Engine.Runners
         public XmlNode Load()
         {
             EnsureNoRunInProgress(nameof(Load));
+            UnloadPackage();
 
             LoadResult = AdjustResultForProjects(UseEngineRunner(r => r.Load())).MakeTestRunResult(TestPackage);
 
@@ -229,6 +233,7 @@ namespace NUnit.Engine.Runners
         public XmlNode Reload()
         {
             EnsureNoRunInProgress(nameof(Reload));
+            UnloadPackage();
 
             LoadResult = AdjustResultForProjects(UseEngineRunner(r => r.Reload())).MakeTestRunResult(TestPackage);
 
@@ -290,8 +295,8 @@ namespace NUnit.Engine.Runners
             lock (_runLock)
                 runner = RecordStopRequest();
 
-            // The call can block waiting for the run to finish. The run owns a
-            // fresh engine runner, so capture it and release the lifetime lock.
+            // The call can block waiting for the run to finish. Capture the
+            // runner and release the lifetime lock. A stopped run never reuses it.
             runner?.RequestStop();
         }
 
@@ -299,7 +304,7 @@ namespace NUnit.Engine.Runners
         // construction, and capture the runner belonging to this run if active.
         private ITestEngineRunner? RecordStopRequest()
         {
-            if (_currentRun is null)
+            if (_currentRun is null || _currentRun.ExecutionFinished)
                 return null;
 
             _currentRun.Stop.Request();
@@ -322,7 +327,7 @@ namespace NUnit.Engine.Runners
         private void ForcedStopCurrentRun()
         {
             // Set before the stop, since the run may return as soon as it happens.
-            if (_currentRun is null)
+            if (_currentRun is null || _currentRun.ExecutionFinished)
                 return;
 
             _forcedStopRequested = true;
@@ -341,10 +346,13 @@ namespace NUnit.Engine.Runners
         {
             EnsureNoRunInProgress(nameof(Explore));
 
-            if (LoadResult is null)
-                LoadResult = AdjustResultForProjects(UseEngineRunner(r => r.Explore(filter))).MakeTestRunResult(TestPackage);
+            if (_exploreResult is null || _exploreFilter != filter.Text)
+            {
+                _exploreResult = AdjustResultForProjects(UseEngineRunner(r => r.Explore(filter))).MakeTestRunResult(TestPackage);
+                _exploreFilter = filter.Text;
+            }
 
-            return LoadResult.Xml;
+            return _exploreResult.Xml;
         }
 
         public void Dispose()
@@ -418,17 +426,28 @@ namespace NUnit.Engine.Runners
             return _engineRunner;
         }
 
-        // Performs one operation on a new engine runner, then disposes it.
+        // Performs one operation, retaining only runners that need their loaded
+        // tests for subsequent operations. Exceptions always release the runner.
         private T UseEngineRunner<T>(Func<ITestEngineRunner, T> operation)
         {
             try
             {
-                return operation(GetEngineRunner());
+                var result = operation(GetEngineRunner());
+                CompleteEngineOperation();
+                return result;
             }
-            finally
+            catch
             {
                 ReleaseEngineRunner();
+                ClearResults();
+                throw;
             }
+        }
+
+        private void CompleteEngineOperation()
+        {
+            if (_engineRunner is not TestEngineRunner runner || !runner.CompleteOperation())
+                ReleaseEngineRunner();
         }
 
         // Disposes the engine runner, if any. The next operation creates a new one.
@@ -567,8 +586,15 @@ namespace NUnit.Engine.Runners
         /// </summary>
         private void UnloadPackage()
         {
-            // No engine runner is kept between operations, so only the result is dropped.
+            ReleaseEngineRunner();
+            ClearResults();
+        }
+
+        private void ClearResults()
+        {
             LoadResult = null;
+            _exploreResult = null;
+            _exploreFilter = null;
         }
 
         /// <summary>
@@ -647,6 +673,7 @@ namespace NUnit.Engine.Runners
             catch
             {
                 ReleaseEngineRunner();
+                ClearResults();
                 EndRun();
                 throw;
             }
@@ -711,8 +738,23 @@ namespace NUnit.Engine.Runners
             }
             var initialResult = TestEngineRunner.RunWithStop(runner, _eventDispatcher, filter, stop, TestPackage);
 
-            // The run is over, so release the test assemblies.
-            ReleaseEngineRunner();
+            // Stop accepting stop requests for this execution before deciding
+            // whether its runner can be reused. A pending stop may still be
+            // operating on the old runner, so release it after any stop.
+            lock (_runLock)
+            {
+                var run = _currentRun.ShouldNotBeNull();
+                run.ExecutionFinished = true;
+                run.StopTimer();
+            }
+
+            if (stop.IsRequested)
+            {
+                ReleaseEngineRunner();
+                ClearResults();
+            }
+            else
+                CompleteEngineOperation();
 
             // After a forced stop, tests and suites that were running may never
             // report completion, for example because their agent was killed.
@@ -758,7 +800,7 @@ namespace NUnit.Engine.Runners
             ITestEngineRunner? runner;
             lock (_runLock)
             {
-                if (!ReferenceEquals(_currentRun, run))
+                if (!ReferenceEquals(_currentRun, run) || run.ExecutionFinished)
                     return;
 
                 run.TimedOut = true;
