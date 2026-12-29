@@ -15,7 +15,7 @@ using System.IO;
 namespace NUnit.Engine.Communication.Transports.Tcp
 {
     /// <summary>
-    /// TestAgentRemotingTransport uses TCP to support
+    /// TestAgentTcpTransport uses TCP to support
     /// a TestAgent in communicating with a TestAgency and
     /// with the runners that make use of it.
     /// </summary>
@@ -32,6 +32,7 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         private bool _forceIsPending;
         private readonly object _runLock = new object();
         private readonly object _sendLock = new object();
+        private readonly BinarySerializationProtocol _sendProtocol = new BinarySerializationProtocol();
         private XmlSerializer _testPackageSerializer = new XmlSerializer(typeof(TestPackage));
 
         public TestAgentTcpTransport(RemoteTestAgent agent, string serverUrl)
@@ -50,6 +51,12 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         public TestAgent Agent { get; }
 
         public IPEndPoint ServerEndPoint { get; }
+
+        // Internal to allow tests to use a smaller value
+        internal int MaxMessageLength
+        {
+            set { _sendProtocol.MaxMessageLength = value; }
+        }
 
         public bool Start()
         {
@@ -248,25 +255,26 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         /// </summary>
         private void SendResultOf(Func<string> command)
         {
-            TestEngineMessage reply;
+            byte[] reply;
 
             try
             {
-                reply = new TestEngineMessage(MessageCode.CommandResult, command());
+                // Encoding fails if the result is too big, so it's included here
+                reply = _sendProtocol.Encode(new TestEngineMessage(MessageCode.CommandResult, command()));
             }
             catch (Exception ex)
             {
                 log.Error("Command failed. {0}", ExceptionHelper.BuildMessageAndStackTrace(ex));
-                reply = new TestEngineMessage(MessageCode.CommandError,
-                    ExceptionHelper.BuildMessage(ex) + Environment.NewLine + ExceptionHelper.BuildMessageAndStackTrace(ex));
+                reply = _sendProtocol.Encode(new TestEngineMessage(MessageCode.CommandError,
+                    ExceptionHelper.BuildMessage(ex) + Environment.NewLine + ExceptionHelper.BuildMessageAndStackTrace(ex)));
             }
 
-            SendMessage(reply);
+            Send(reply);
         }
 
         public void OnTestEvent(string report)
         {
-            SendMessage(new TestEngineMessage(MessageCode.ProgressReport, report));
+            Send(_sendProtocol.Encode(new TestEngineMessage(MessageCode.ProgressReport, report)));
 
             if (!_testsHaveStarted)
                 OnTestsStarted();
@@ -289,10 +297,8 @@ namespace NUnit.Engine.Communication.Transports.Tcp
             ThreadPool.QueueUserWorkItem(_ => StopRun(force));
         }
 
-        private void SendMessage(TestEngineMessage message)
+        private void Send(byte[] bytes)
         {
-            var bytes = new BinarySerializationProtocol().Encode(message);
-
             // Tests running in parallel may report events at the same time
             lock (_sendLock)
             {

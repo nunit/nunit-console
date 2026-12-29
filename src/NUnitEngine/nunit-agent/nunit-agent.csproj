@@ -17,10 +17,6 @@
     <Description>Agent used to run tests out of process</Description>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)'=='net462'">
-    <Reference Include="System.Runtime.Remoting" />
-  </ItemGroup>
-  
   <ItemGroup>
     <Compile Include="..\nunit.engine.core\Internal\ExceptionHelper.cs" Link="ExceptionHelper.cs" />
   </ItemGroup>
