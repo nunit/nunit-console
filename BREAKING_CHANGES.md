@@ -146,7 +146,7 @@ These changes affect the authors of extensions.
 The attributes used to define extensions, such as `ExtensionAttribute`, are no longer part of the engine API. They are now in the `NUnit.Extensibility` namespace and the `NUnit.Extensibility.Api` package.
 
 The `EngineVersion` property of `ExtensionAttribute` has been replaced by two optional properties:
-* `HostVersion` is the minimum version of the program hosting the extension. We recommend leaving it out when converting existing engine extensions, since it's compared with the version of the runner rather than that of the engine.
+* `HostVersion` is the minimum version of the program hosting the extension. We recommend leaving it out if the extension is intended for more than one host, as most engine extensions are. It's compared with the version of the runner rather than that of the engine, and each runner has its own version numbers. A runner that doesn't meet the requirement ignores the extension, with only a warning in the log.
 * `ExtensibilityVersion` is the minimum version of `NUnit.Extensibility`. The default is 4.0, which is also the lowest value allowed.
 
 ### Extension Points
