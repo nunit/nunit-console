@@ -54,6 +54,40 @@ namespace NUnit.ConsoleRunner
             Assert.That(ex, Has.Message.EqualTo("Required extension 'NUnit.Engine.Listeners.TeamCityEventListener' is not installed."));
         }
 
+        [TestCase(false, false, false, 0)]
+        [TestCase(false, true, false, 1)]
+        [TestCase(false, false, true, 0)]
+        [TestCase(true, false, true, -6)]
+        [TestCase(true, true, true, -6)]
+        public void RunReturnsExitCodeForRunTimeout(bool timedOut, bool failed, bool cancelled, int expectedExitCode)
+        {
+            var runResult = failed || cancelled ? "Failed" : "Passed";
+            var testResult = failed ? "Failed" : "Passed";
+            var failure = failed ? "<failure><message>Test failed</message></failure>" : string.Empty;
+            var label = cancelled ? " label='Cancelled'" : string.Empty;
+            var timeout = timedOut ? " timed-out='true'" : string.Empty;
+
+            var doc = new XmlDocument();
+            doc.LoadXml($"<test-run result='{runResult}'{label}{timeout} testcasecount='1' total='1' " +
+                $"passed='{(failed ? 0 : 1)}' failed='{(failed ? 1 : 0)}' warnings='0' inconclusive='0' skipped='0' " +
+                "start-time='2026-01-01 00:00:00Z' end-time='2026-01-01 00:00:01Z' duration='1'>" +
+                $"<test-suite type='Assembly' name='mock-assembly.dll' result='{runResult}'{label} runstate='Runnable'>" +
+                $"<test-case fullname='Tests.Test' result='{testResult}'>{failure}</test-case>" +
+                "</test-suite></test-run>");
+
+            var runner = Substitute.For<ITestRunner>();
+            runner.Run(Arg.Any<ITestEventListener>(), Arg.Any<TestFilter>()).Returns(doc.DocumentElement!);
+            _testEngine.GetRunner(Arg.Any<TestPackage>()).Returns(runner);
+            _testEngine.Services.GetService<ITestFilterService>().GetTestFilterBuilder().GetFilter().Returns(TestFilter.Empty);
+
+            var options = failed && !timedOut
+                ? ConsoleMocks.Options("mock-assembly.dll", "--noresult", "--testRunTimeout=60000", "--stoponerror")
+                : ConsoleMocks.Options("mock-assembly.dll", "--noresult", "--testRunTimeout=60000");
+            var consoleRunner = new ConsoleRunner(_testEngine, options, new ColorConsoleWriter());
+
+            Assert.That(consoleRunner.Execute(), Is.EqualTo(expectedExitCode));
+        }
+
         [Test]
         public void ReportNotRunnableTests_AllRunnable_WritesNothingAndReturnsOK()
         {

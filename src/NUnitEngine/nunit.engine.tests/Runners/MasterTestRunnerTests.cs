@@ -183,6 +183,7 @@ namespace NUnit.Engine.Runners
             }
 
             Assert.That(completedWhileStopWasPending, Is.True, "The run cannot finish while the cooperative stop is pending");
+            Assert.That(run.Result.GetAttribute("timed-out"), Is.Null);
         }
 
         [Test]
@@ -250,6 +251,7 @@ namespace NUnit.Engine.Runners
             Assert.That(WaitForEvent(events, "start-test"), "The run did not start");
             _masterTestRunner.ForcedStop();
             Assert.That(testRun.Wait(WAIT_TIMEOUT), "Run did not complete");
+            Assert.That(testRun.Result.GetAttribute("timed-out"), Is.Null);
 
             var names = events.Names;
             Assert.That(events.Find("test-case", "2")?.GetAttribute("label"), Is.EqualTo("Cancelled"));
@@ -282,10 +284,11 @@ namespace NUnit.Engine.Runners
 
             using (var runner = CreateRunnerWithTimeout(200))
             {
-                runner.Run(null, TestFilter.Empty);
+                var result = runner.Run(null, TestFilter.Empty);
 
                 _engineRunner.Received().RequestStop();
                 Assert.That(forced.IsSet, "ForcedStop was not called");
+                Assert.That(result.GetAttribute("timed-out"), Is.EqualTo("true"));
             }
         }
 
@@ -298,11 +301,14 @@ namespace NUnit.Engine.Runners
 
             using (var runner = CreateRunnerWithTimeout(200))
             {
-                runner.Run(null, TestFilter.Empty);
+                var events = new EventCollector();
+                var result = runner.Run(events, TestFilter.Empty);
                 Thread.Sleep(500);
 
                 Assert.That(requested.IsSet, "RequestStop was not called");
                 _engineRunner.DidNotReceive().ForcedStop();
+                Assert.That(result.GetAttribute("timed-out"), Is.EqualTo("true"));
+                Assert.That(events.Find("test-run", result.GetAttribute("id")!)?.GetAttribute("timed-out"), Is.EqualTo("true"));
             }
         }
 
@@ -313,11 +319,39 @@ namespace NUnit.Engine.Runners
 
             using (var runner = CreateRunnerWithTimeout(200))
             {
-                runner.Run(null, TestFilter.Empty);
+                var result = runner.Run(null, TestFilter.Empty);
                 Thread.Sleep(500);
 
                 _engineRunner.DidNotReceive().RequestStop();
                 _engineRunner.DidNotReceive().ForcedStop();
+                Assert.That(result.GetAttribute("timed-out"), Is.Null);
+            }
+        }
+
+        [Test]
+        public void ManualStopBeforeTimeoutIsNotReportedAsTimeout([Values] bool force)
+        {
+            using var started = new ManualResetEventSlim();
+            using var stopped = new ManualResetEventSlim();
+            _engineRunner.When(r => r.RequestStop()).Do(_ => stopped.Set());
+            _engineRunner.When(r => r.ForcedStop()).Do(_ => stopped.Set());
+            StubRun(_ =>
+            {
+                started.Set();
+                stopped.Wait(WAIT_TIMEOUT);
+            });
+
+            using (var runner = CreateRunnerWithTimeout(60000))
+            {
+                var run = runner.RunAsync(null, TestFilter.Empty);
+                Assert.That(started.Wait(WAIT_TIMEOUT), "The run did not start");
+                if (force)
+                    runner.ForcedStop();
+                else
+                    runner.RequestStop();
+
+                Assert.That(run.Wait(WAIT_TIMEOUT), "The run did not complete");
+                Assert.That(run.Result.GetAttribute("timed-out"), Is.Null);
             }
         }
 
@@ -362,15 +396,17 @@ namespace NUnit.Engine.Runners
 
             using (var runner = CreateRunnerWithTimeout(1000))
             {
-                runner.Run(null, TestFilter.Empty);
+                var firstResult = runner.Run(null, TestFilter.Empty);
                 Assert.That(stopRequested.IsSet, "The first run's timeout did not fire");
 
-                runner.Run(null, TestFilter.Empty);
+                var nextResult = runner.Run(null, TestFilter.Empty);
                 Assert.That(firstRequestFinished.Wait(WAIT_TIMEOUT), "The original request did not finish");
                 Assert.That(releasedBySecondRun, Is.True, "The next run could not start while the earlier stop was pending");
                 Thread.Sleep(300); // Let the first run's timeout handler finish.
 
                 _engineRunner.DidNotReceive().ForcedStop();
+                Assert.That(firstResult.GetAttribute("timed-out"), Is.EqualTo("true"));
+                Assert.That(nextResult.GetAttribute("timed-out"), Is.Null);
             }
         }
 
