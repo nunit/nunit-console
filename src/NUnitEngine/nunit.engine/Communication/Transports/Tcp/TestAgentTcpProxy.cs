@@ -15,6 +15,8 @@ namespace NUnit.Engine.Communication.Transports.Tcp
     internal class TestAgentTcpProxy : ITestAgent, ITestEngineRunner
     {
         private Socket _socket;
+        private volatile bool _isRunning;
+        private readonly object _sendLock = new object();
         private BinarySerializationProtocol _wireProtocol = new BinarySerializationProtocol();
 
         public TestAgentTcpProxy(Socket socket, Guid id)
@@ -25,9 +27,15 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         public Guid Id { get; }
 
+        /// <summary>
+        /// True if the agent has been told to stop, so that it can't be used again.
+        /// </summary>
+        public bool IsStopped { get; private set; }
+
         public ITestEngineRunner CreateRunner(TestPackage package)
         {
             SendCommandMessage(MessageCode.CreateRunner, package.ToXml());
+            CommandResult();
 
             // Agent also functions as the runner
             return this;
@@ -41,7 +49,16 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         public void Stop()
         {
-            SendCommandMessage(MessageCode.StopAgent);
+            IsStopped = true;
+
+            try
+            {
+                SendCommandMessage(MessageCode.StopAgent);
+            }
+            catch (SocketException)
+            {
+                // The agent has died or is stopping because it lost the connection
+            }
         }
 
         public TestEngineResult Load()
@@ -52,7 +69,17 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         public void Unload()
         {
+            // While we're waiting for the result of a run, we can't wait for another reply.
+            // The agent may have just finished, so we can't rely on it to know that. We
+            // tell it to stop, which it does without replying, whether or not it's running.
+            if (_isRunning)
+            {
+                Stop();
+                return;
+            }
+
             SendCommandMessage(MessageCode.UnloadCommand);
+            CommandResult();
         }
 
         public TestEngineResult Reload()
@@ -69,9 +96,17 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         public TestEngineResult Run(ITestEventListener listener, TestFilter filter)
         {
-            SendCommandMessage(MessageCode.RunCommand, filter.Text);
+            _isRunning = true;
+            try
+            {
+                SendCommandMessage(MessageCode.RunCommand, filter.Text);
 
-            return TestRunResult(listener);
+                return TestRunResult(listener);
+            }
+            finally
+            {
+                _isRunning = false;
+            }
         }
 
         public AsyncTestEngineResult RunAsync(ITestEventListener listener, TestFilter filter)
@@ -98,12 +133,16 @@ namespace NUnit.Engine.Communication.Transports.Tcp
 
         private void SendCommandMessage(string command, string data=null)
         {
-            _socket.Send(_wireProtocol.Encode(new TestEngineMessage(command, data)));
+            // A request to stop may come from another thread
+            lock (_sendLock)
+                _socket.Send(_wireProtocol.Encode(new TestEngineMessage(command, data)));
         }
 
         private string CommandResult()
         {
-            return new SocketReader(_socket, _wireProtocol).GetNextMessage().Data;
+            var message = new SocketReader(_socket, _wireProtocol).GetNextMessage();
+            ThrowIfError(message);
+            return message.Data;
         }
 
         // Return the result of a test run as a TestEngineResult. ProgressMessages
@@ -121,8 +160,17 @@ namespace NUnit.Engine.Communication.Transports.Tcp
                 if (receivedMessage.Code == MessageCode.ProgressReport)
                     listener.OnTestEvent(receivedMessage.Data);
                 else
+                {
+                    ThrowIfError(receivedMessage);
                     throw new InvalidOperationException($"Expected either a ProgressMessage or a CommandReturnMessage but received a {receivedMessage.Code}");
+                }
             }
+        }
+
+        private static void ThrowIfError(TestEngineMessage message)
+        {
+            if (message.Code == MessageCode.CommandError)
+                throw new NUnitEngineException(message.Data);
         }
     }
 }

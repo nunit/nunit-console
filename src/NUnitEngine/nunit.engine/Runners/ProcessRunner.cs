@@ -4,6 +4,7 @@
 using System;
 using System.Diagnostics;
 using NUnit.Common;
+using NUnit.Engine.Communication.Transports.Tcp;
 using NUnit.Engine.Internal;
 using NUnit.Engine.Services;
 
@@ -83,6 +84,8 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public override void UnloadPackage()
         {
+            var remoteRunner = _remoteRunner;
+
             try
             {
                 if (_remoteRunner != null)
@@ -97,6 +100,12 @@ namespace NUnit.Engine.Runners
                 log.Warning("Failed to unload the remote runner. {0}", ExceptionHelper.BuildMessageAndStackTrace(e));
                 _remoteRunner = null;
                 throw;
+            }
+            finally
+            {
+                // Unloading during a run stops the agent, so a new one is needed
+                if (remoteRunner is TestAgentTcpProxy proxy && proxy.IsStopped)
+                    _agent = null;
             }
         }
 
@@ -181,7 +190,7 @@ namespace NUnit.Engine.Runners
         {
             try 
             { 
-                _remoteRunner?.ForcedStop();
+                _remoteRunner?.RequestStop();
             }
             catch(Exception e)
             {

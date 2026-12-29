@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Xml.Schema;
 using System.Xml;
@@ -152,6 +153,8 @@ namespace NUnit.Engine
         /// <inheritdoc />
         public void ReadXml(XmlReader xmlReader)
         {
+            IDictionary<string, string> dictionary = null;
+
             ID = xmlReader.GetAttribute("id");
             FullName = xmlReader.GetAttribute("fullname");
             if (!xmlReader.IsEmptyElement)
@@ -169,6 +172,21 @@ namespace NUnit.Engine
                                     while (xmlReader.MoveToNextAttribute())
                                         Settings.Add(xmlReader.Name, xmlReader.Value);
                                     xmlReader.MoveToElement();
+                                    break;
+
+                                case "Setting":
+                                    // Supplies the type of a setting that isn't a string
+                                    string name = xmlReader.GetAttribute("name");
+                                    string type = xmlReader.GetAttribute("type");
+                                    if (type == DICTIONARY_TYPE)
+                                        Settings[name] = dictionary = new Dictionary<string, string>();
+                                    else
+                                        Settings[name] = Convert.ChangeType(Settings[name],
+                                            (TypeCode)Enum.Parse(typeof(TypeCode), type), CultureInfo.InvariantCulture);
+                                    break;
+
+                                case "Item":
+                                    dictionary[xmlReader.GetAttribute("key")] = xmlReader.GetAttribute("value");
                                     break;
 
                                 case "TestPackage":
@@ -207,7 +225,12 @@ namespace NUnit.Engine
                 xmlWriter.WriteStartElement("Settings");
 
                 foreach (KeyValuePair<string, object> setting in Settings)
-                    xmlWriter.WriteAttributeString(setting.Key, setting.Value.ToString());
+                    if (!(setting.Value is IDictionary<string, string>))
+                        xmlWriter.WriteAttributeString(setting.Key, Convert.ToString(setting.Value, CultureInfo.InvariantCulture));
+
+                // The attributes hold only text, so add what's needed to restore other values
+                foreach (KeyValuePair<string, object> setting in Settings)
+                    WriteSettingType(xmlWriter, setting.Key, setting.Value);
 
                 xmlWriter.WriteEndElement();
             }
@@ -219,6 +242,32 @@ namespace NUnit.Engine
                 subPackage.WriteXml(xmlWriter);
                 xmlWriter.WriteEndElement();
             }
+        }
+
+        private const string DICTIONARY_TYPE = "Dictionary";
+
+        private static void WriteSettingType(XmlWriter xmlWriter, string name, object value)
+        {
+            var dictionary = value as IDictionary<string, string>;
+            bool isSimpleValue = value is IConvertible && !(value is string) && !(value is Enum);
+
+            if (dictionary == null && !isSimpleValue)
+                return;
+
+            xmlWriter.WriteStartElement("Setting");
+            xmlWriter.WriteAttributeString("name", name);
+            xmlWriter.WriteAttributeString("type", dictionary != null ? DICTIONARY_TYPE : Convert.GetTypeCode(value).ToString());
+
+            if (dictionary != null)
+                foreach (var item in dictionary)
+                {
+                    xmlWriter.WriteStartElement("Item");
+                    xmlWriter.WriteAttributeString("key", item.Key);
+                    xmlWriter.WriteAttributeString("value", item.Value);
+                    xmlWriter.WriteEndElement();
+                }
+
+            xmlWriter.WriteEndElement();
         }
     }
 

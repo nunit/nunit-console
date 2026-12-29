@@ -22,5 +22,6 @@ namespace NUnit.Engine.Communication.Messages
 
         public const string ProgressReport = "PROG";
         public const string CommandResult = "RSLT";
+        public const string CommandError = "ERRR";
     }
 }
