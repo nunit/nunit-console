@@ -153,12 +153,51 @@ namespace NUnit.Engine.Communication.Transports.Tcp
             });
         }
 
-        private static void WithProcessRunner(FakeRunner fakeRunner, Action<ProcessRunner> test)
+        [Test]
+        public void StopWhileWaitingForAgentRegistrationIsRetained([Values] bool force)
+        {
+            var runner = new FakeRunner { RunUntilStopped = true };
+            using (var waitingForRegistration = new ManualResetEventSlim())
+            using (var allowRegistration = new ManualResetEventSlim())
+            {
+                WithProcessRunner(runner, processRunner =>
+                {
+                    var run = Task.Run(() => processRunner.Run(Substitute.For<ITestEventListener>(), TestFilter.Empty));
+                    try
+                    {
+                        Assert.That(waitingForRegistration.Wait(TIMEOUT), Is.True, "The agent did not reach the registration gate");
+                        if (force)
+                            processRunner.ForcedStop();
+                        else
+                            processRunner.RequestStop();
+
+                        allowRegistration.Set();
+                        int first = WaitHandle.WaitAny(new[] { runner.RunStarted, ((IAsyncResult)run).AsyncWaitHandle }, TIMEOUT);
+                        Assert.That(first, Is.Not.EqualTo(WaitHandle.WaitTimeout), "The released agent made no progress");
+                        Assert.That(first, Is.EqualTo(1), "The cancelled assembly must not enter execution");
+                        Assert.That(run.Result.Xml.SelectSingleNode("@label")?.Value, Is.EqualTo("Cancelled"));
+                    }
+                    finally
+                    {
+                        allowRegistration.Set();
+                        runner.StopRequested.Set();
+                        Assert.That(Task.WaitAny(new Task[] { run }, TIMEOUT), Is.EqualTo(0));
+                    }
+                }, () =>
+                {
+                    waitingForRegistration.Set();
+                    if (!allowRegistration.Wait(TIMEOUT))
+                        throw new TimeoutException("Agent registration was not released");
+                });
+            }
+        }
+
+        private static void WithProcessRunner(FakeRunner fakeRunner, Action<ProcessRunner> test, Action beforeAgentConnect = null)
         {
             var package = new TestPackage("test.dll");
             package.Settings[EnginePackageSettings.TargetRuntimeFramework] = "netcore-8.0";
 
-            var agency = new InProcessTestAgency(fakeRunner);
+            var agency = new InProcessTestAgency(fakeRunner, beforeAgentConnect);
             var services = new ServiceContext();
             services.Add(new FakeRuntimeService());
             services.Add(agency);
@@ -183,12 +222,14 @@ namespace NUnit.Engine.Communication.Transports.Tcp
         private sealed class InProcessTestAgency : TestAgency
         {
             private readonly ITestEngineRunner _runner;
+            private readonly Action _beforeAgentConnect;
             private readonly List<Process> _processes = new List<Process>();
             private readonly HashSet<Process> _endedProcesses = new HashSet<Process>();
 
-            public InProcessTestAgency(ITestEngineRunner runner)
+            public InProcessTestAgency(ITestEngineRunner runner, Action beforeAgentConnect)
             {
                 _runner = runner;
+                _beforeAgentConnect = beforeAgentConnect;
             }
 
             internal override Process CreateAgentProcess(TestPackage package, Guid agentId)
@@ -210,6 +251,7 @@ namespace NUnit.Engine.Communication.Transports.Tcp
                 Task.Run(() =>
                 {
                     Thread.Sleep(500); // The agency has to know about the agent before it connects
+                    _beforeAgentConnect?.Invoke();
 
                     var agent = new InProcessAgent(agentId, TcpEndPoint, _runner);
                     agent.Start();

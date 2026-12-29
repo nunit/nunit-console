@@ -47,6 +47,10 @@ namespace NUnit.Engine.Runners
 
         private const int WAIT_FOR_CANCEL_TO_COMPLETE = 5000;
 
+        private readonly object _runLock = new object();
+        private RunStopState _currentRun;
+        private bool _executionStarted;
+
         public MasterTestRunner(IServiceLocator services, TestPackage package)
         {
             if (services == null) throw new ArgumentNullException("services");
@@ -90,7 +94,7 @@ namespace NUnit.Engine.Runners
         /// <summary>
         /// Get a flag indicating whether a test is running
         /// </summary>
-        public bool IsTestRunning { get; private set; }
+        public bool IsTestRunning { get { lock (_runLock) return _currentRun != null; } }
 
         /// <summary>
         /// Load a TestPackage for possible execution. The
@@ -147,7 +151,7 @@ namespace NUnit.Engine.Runners
         /// <returns>An XmlNode giving the result of the test execution</returns>
         public XmlNode Run(ITestEventListener listener, TestFilter filter)
         {
-            return RunTests(listener, filter).Xml;
+            return RunTests(listener, filter, BeginRun()).Xml;
         }
 
 
@@ -160,7 +164,7 @@ namespace NUnit.Engine.Runners
         /// <returns></returns>
         public ITestRun RunAsync(ITestEventListener listener, TestFilter filter)
         {
-            return RunTestsAsync(listener, filter);
+            return RunTestsAsync(listener, filter, BeginRun());
         }
 
         /// <summary>
@@ -169,12 +173,31 @@ namespace NUnit.Engine.Runners
         /// <param name="force">If true, cancel any ongoing test threads, otherwise wait for them to complete.</param>
         public void StopRun(bool force)
         {
+            ITestEngineRunner runner;
+            RunStopState stop;
+            lock (_runLock)
+            {
+                stop = _currentRun;
+                if (stop == null)
+                    return;
+
+                stop.Request();
+                if (!_executionStarted)
+                    return;
+
+                runner = _engineRunner;
+                if (force)
+                    runner.ForcedStop();
+            }
+
             if (!force)
-                _engineRunner.RequestStop();
+            {
+                // The lower runner may wait for the run to finish before returning.
+                // Do not prevent the run from completing by holding _runLock.
+                runner.RequestStop();
+            }
             else
             {
-                _engineRunner.ForcedStop();
-
                 // Frameworks should handle StopRun(true) by cancelling all tests and notifying
                 // us of the completion of any tests that were running. However, this feature
                 // may be absent in some frameworks or may be broken and we may not pass on the
@@ -187,10 +210,12 @@ namespace NUnit.Engine.Runners
 
                 if (!_workItemTracker.WaitForCompletion(WAIT_FOR_CANCEL_TO_COMPLETE))
                 {
-                    _workItemTracker.SendPendingTestCompletionEvents(_eventDispatcher);
+                    // The completion belongs to this run, not a subsequent run.
+                    lock (_runLock)
+                        if (!ReferenceEquals(_currentRun, stop))
+                            return;
 
-                    // Indicate we are no longer running
-                    IsTestRunning = false;
+                    _workItemTracker.SendPendingTestCompletionEvents(_eventDispatcher);
 
                     // Signal completion of the run
                     _eventDispatcher.OnTestEvent($"<test-run id='{TestPackage.ID}' result='Failed' label='Cancelled' />");
@@ -200,7 +225,7 @@ namespace NUnit.Engine.Runners
                     // left running, we unload the tests. By unloading only the lower-level engine
                     // runner and not the MasterTestRunner itself, we allow the tests to be loaded
 
-                    _engineRunner.Unload();
+                    runner.Unload();
                 }
             }
         }
@@ -431,6 +456,27 @@ namespace NUnit.Engine.Runners
             return GetEngineRunner().CountTestCases(filter);
         }
 
+        private RunStopState BeginRun()
+        {
+            lock (_runLock)
+            {
+                if (_currentRun != null)
+                    throw new InvalidOperationException("A test run is already in progress.");
+
+                _executionStarted = false;
+                return _currentRun = new RunStopState();
+            }
+        }
+
+        private void EndRun(RunStopState stop)
+        {
+            lock (_runLock)
+            {
+                if (ReferenceEquals(_currentRun, stop))
+                    _currentRun = null;
+            }
+        }
+
         /// <summary>
         /// Run the tests in the loaded TestPackage and return a test result. The tests
         /// are run synchronously and the listener interface is notified as it progresses.
@@ -438,7 +484,19 @@ namespace NUnit.Engine.Runners
         /// <param name="listener">An ITestEventHandler to receive events</param>
         /// <param name="filter">A TestFilter used to select tests</param>
         /// <returns>A TestEngineResult giving the result of the test execution</returns>
-        private TestEngineResult RunTests(ITestEventListener listener, TestFilter filter)
+        private TestEngineResult RunTests(ITestEventListener listener, TestFilter filter, RunStopState stop)
+        {
+            try
+            {
+                return RunTestsWhileMarkedRunning(listener, filter, stop);
+            }
+            finally
+            {
+                EndRun(stop);
+            }
+        }
+
+        private TestEngineResult RunTestsWhileMarkedRunning(ITestEventListener listener, TestFilter filter, RunStopState stop)
         {
             _workItemTracker.Clear();
             _eventDispatcher.Listeners.Clear();
@@ -450,8 +508,6 @@ namespace NUnit.Engine.Runners
             foreach (var extension in _extensionService.GetExtensions<ITestEventListener>())
                 _eventDispatcher.Listeners.Add(extension);
 
-            IsTestRunning = true;
-            
             string clrVersion;
             string engineVersion;
 
@@ -471,7 +527,11 @@ namespace NUnit.Engine.Runners
 
             long startTicks = Stopwatch.GetTimestamp();
 
-            TestEngineResult result = PrepareResult(GetEngineRunner().Run(_eventDispatcher, filter)).MakeTestRunResult(TestPackage);
+            var runner = GetEngineRunner();
+            lock (_runLock)
+                _executionStarted = !stop.IsRequested;
+
+            TestEngineResult result = PrepareResult(AbstractTestRunner.RunWithStop(runner, _eventDispatcher, filter, stop, TestPackage)).MakeTestRunResult(TestPackage);
 
             // These are inserted in reverse order, since each is added as the first child.
             InsertFilterElement(result.Xml, filter);
@@ -485,14 +545,14 @@ namespace NUnit.Engine.Runners
             result.Xml.AddAttribute("end-time", XmlConvert.ToString(DateTime.UtcNow, "u"));
             result.Xml.AddAttribute("duration", duration.ToString("0.000000", NumberFormatInfo.InvariantInfo));
 
-            IsTestRunning = false;
+            EndRun(stop);
 
             _eventDispatcher.OnTestEvent(result.Xml.OuterXml);
 
             return result;
         }
 
-        private AsyncTestEngineResult RunTestsAsync(ITestEventListener listener, TestFilter filter)
+        private AsyncTestEngineResult RunTestsAsync(ITestEventListener listener, TestFilter filter, RunStopState stop)
         {
             var testRun = new AsyncTestEngineResult();
 
@@ -500,7 +560,7 @@ namespace NUnit.Engine.Runners
             {
                 worker.DoWork += (s, ea) =>
                 {
-                    var result = RunTests(listener, filter);
+                    var result = RunTests(listener, filter, stop);
                     testRun.SetResult(result);
                 };
 

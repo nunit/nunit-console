@@ -144,7 +144,12 @@ namespace NUnit.Engine.Runners
             {
                 CreateAgentAndRunnerIfNeeded();
 
-                var result = _remoteRunner.Run(listener, filter);
+                if (IsRunStopRequested)
+                    return RunStopState.Cancelled(TestPackage);
+
+                var result = _remoteRunner is TestAgentTcpProxy proxy
+                    ? proxy.RunWithStop(listener, filter, CurrentRunStop, TestPackage)
+                    : _remoteRunner.Run(listener, filter);
                 log.Info("Done running " + TestPackage.Name);
                 return result;
             }
@@ -188,6 +193,7 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public override void RequestStop()
         {
+            RecordRunStop();
             try 
             { 
                 _remoteRunner?.RequestStop();
@@ -204,6 +210,7 @@ namespace NUnit.Engine.Runners
         /// </summary>
         public override void ForcedStop()
         {
+            RecordRunStop();
             try 
             { 
                 _remoteRunner?.ForcedStop(); 
