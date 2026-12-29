@@ -51,7 +51,7 @@ namespace NUnit.Engine.Services
             TestFilter filter = builder.GetFilter();
 
             Assert.That(filter.Text, Is.EqualTo(
-                "<filter><test><![CDATA[My.First.Test]]></test><test><![CDATA[My.Second.Test]]></test><test><![CDATA[My.Third.Test]]></test></filter>"));
+                "<filter><or><test><![CDATA[My.First.Test]]></test><test><![CDATA[My.Second.Test]]></test><test><![CDATA[My.Third.Test]]></test></or></filter>"));
         }
 
         [Test]
@@ -105,6 +105,17 @@ namespace NUnit.Engine.Services
 
             Assert.That(filter.Text, Is.EqualTo(
                 "<filter><test><![CDATA[My.Test.Name]]></test><not><cat><![CDATA[Slow]]></cat></not></filter>"));
+        }
+
+        [Test]
+        public void MultipleTestsAndWhereClause()
+        {
+            builder.AddTest("My.First.Test");
+            builder.AddTest("My.Second.Test");
+            builder.SelectWhere("cat != Slow");
+
+            Assert.That(builder.GetFilter().Text, Is.EqualTo(
+                "<filter><or><test><![CDATA[My.First.Test]]></test><test><![CDATA[My.Second.Test]]></test></or><not><cat><![CDATA[Slow]]></cat></not></filter>"));
         }
     }
 }

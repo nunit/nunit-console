@@ -44,13 +44,21 @@ namespace NUnit.Engine
 
             xmlWriter.WriteStartElement("filter");
 
-            // NOTE: Top level "filter" element works like "or"
+            // The framework combines top-level criteria with AND. Keep multiple
+            // names together as alternatives so a where clause can narrow them.
+            bool multipleNames = _testList.Count > 1;
+            if (multipleNames)
+                xmlWriter.WriteStartElement("or");
+
             foreach (string test in _testList)
             {
                 xmlWriter.WriteStartElement("test");
                 xmlWriter.WriteCData(test);
                 xmlWriter.WriteEndElement();
             }
+
+            if (multipleNames)
+                xmlWriter.WriteEndElement();
 
             // We pass our XmlWriter to TestSelectionParser so it can parse
             // the where clause and leave the result where we will find it.
