@@ -118,6 +118,17 @@ namespace NUnit.ConsoleRunner
         }
 
         [Test]
+        public void AgentCoreIsTheHostOfDrivers()
+        {
+            // Any assembly but the entry assembly, which is the default
+            var agentCore = typeof(IExtensionService).Assembly;
+
+            var manager = ExtensionListing.CreateExtensionManager(agentCore);
+
+            Assert.That(manager.HostAssembly, Is.SameAs(agentCore));
+        }
+
+        [Test]
         public void DriverInAnExtensionDirectoryIsListedUnderTheAgentPoint()
         {
             Directory.Delete(FAKE_PACKAGE, true);
