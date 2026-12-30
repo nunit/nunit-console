@@ -138,7 +138,11 @@ namespace NUnit.ConsoleRunner
             get { return workDirectory is not null; }
         }
 
-        public string InternalTraceLevel { get; private set; } = DEFAULT_TRACE_LEVEL;
+        private string? _explicitTraceLevel;
+
+        public string InternalTraceLevel => _explicitTraceLevel ?? DEFAULT_TRACE_LEVEL;
+
+        public bool InternalTraceLevelSpecified => _explicitTraceLevel is not null;
 
         private readonly List<OutputSpecification> resultOutputSpecifications = new List<OutputSpecification>();
         internal IList<OutputSpecification> ResultOutputSpecifications
@@ -331,7 +335,7 @@ namespace NUnit.ConsoleRunner
                 v => DefaultTestNamePattern = parser.RequiredValue(v, "--test-name-format"));
 
             this.Add("trace=", "Set internal trace {LEVEL}.\nValues: Off, Error, Warning, Info, Verbose (Debug)",
-                v => InternalTraceLevel = parser.RequiredValue(v, "--trace", "Off", "Error", "Warning", "Info", "Verbose", "Debug"));
+                v => _explicitTraceLevel = parser.RequiredValue(v, "--trace", "Off", "Error", "Warning", "Info", "Verbose", "Debug"));
 
             this.Add("enable=", "Enables the specified extension. May be repeated.", v =>
             {

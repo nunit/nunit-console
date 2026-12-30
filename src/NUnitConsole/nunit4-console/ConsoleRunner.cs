@@ -623,7 +623,8 @@ namespace NUnit.ConsoleRunner
             if (options.DefaultTestCaseTimeout >= 0)
                 package.AddSetting(SettingDefinitions.DefaultTimeout.WithValue(options.DefaultTestCaseTimeout), true);
 
-            package.AddSetting(SettingDefinitions.InternalTraceLevel.WithValue(options.InternalTraceLevel), true);
+            if (options.InternalTraceLevelSpecified)
+                package.AddSetting(SettingDefinitions.InternalTraceLevel.WithValue(options.InternalTraceLevel), true);
 
             if (options.ActiveConfigSpecified)
                 package.AddSetting(SettingDefinitions.ActiveConfig.WithValue(options.ActiveConfig), true);
