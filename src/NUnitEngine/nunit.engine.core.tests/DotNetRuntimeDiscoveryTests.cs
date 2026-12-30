@@ -104,6 +104,93 @@ namespace NUnit.Engine
             Assert.That(best.PackageVersion, Is.EqualTo("9.0.0"));
         }
 
+        [TestCase(null)]
+        [TestCase("")]
+        public void UnsetOrEmptyOverrideUsesNormalInstallation(string configuredRoot)
+        {
+            string normal = CreateHost("normal", false);
+            string alternate = CreateHost("alternate", false);
+            Assert.That(DotNet.ResolveInstallDirectory(configuredRoot, () => normal, alternate, false), Is.EqualTo(normal));
+        }
+
+        [Test]
+        public void NonemptyOverrideTakesPrecedenceEvenWhenMissing()
+        {
+            string configured = Path.Combine(_root, "explicit root");
+            string alternate = CreateHost("alternate", false);
+            Assert.That(DotNet.ResolveInstallDirectory(configured, () => throw new InvalidOperationException(), alternate, false),
+                Is.EqualTo(configured));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        public void UnsetOrEmptyOverrideFindsCustomPathInstallation(string configuredRoot)
+        {
+            string alternate = CreateHost("custom root", false);
+            string unusable = Path.Combine(_root, "empty");
+            Directory.CreateDirectory(unusable);
+            string path = string.Join(Path.PathSeparator.ToString(), new[] { unusable, "\"" + alternate + "\"" });
+            Assert.That(DotNet.ResolveInstallDirectory(configuredRoot, () => unusable, path, false), Is.EqualTo(alternate));
+        }
+
+        [Test]
+        public void MissingInstallationReturnsNormalFallback()
+        {
+            string missing = Path.Combine(_root, "missing");
+            Assert.That(DotNet.ResolveInstallDirectory(string.Empty, () => missing, missing, false), Is.EqualTo(missing));
+        }
+
+        [Test]
+        [Platform("Win")]
+        public void PathFallbackDoesNotConfuse32And64BitHosts()
+        {
+            string x64 = CreateHost("x64", false);
+            string x86 = CreateHost("x86", true);
+            string missing = Path.Combine(_root, "missing");
+            Assert.That(DotNet.ResolveInstallDirectory(string.Empty, () => missing, x64, true), Is.EqualTo(missing));
+            Assert.That(DotNet.ResolveInstallDirectory(string.Empty, () => missing, x86, false), Is.EqualTo(missing));
+            string path = string.Join(Path.PathSeparator.ToString(), new[] { x64, x86 });
+            Assert.That(DotNet.ResolveInstallDirectory(string.Empty, () => missing, path, true), Is.EqualTo(x86));
+            Assert.That(DotNet.ResolveInstallDirectory(string.Empty, () => missing, path, false), Is.EqualTo(x64));
+        }
+
+#if NET6_0_OR_GREATER
+        [Test]
+        [Platform(Exclude = "Win")]
+        public void PathFallbackFollowsUnixHostSymlink()
+        {
+            string installation = CreateHost("installation", false);
+            string links = Path.Combine(_root, "links");
+            Directory.CreateDirectory(links);
+            File.CreateSymbolicLink(Path.Combine(links, "dotnet"), Path.Combine(installation, "dotnet"));
+            string runtime = Path.Combine(installation, "shared", RuntimeName, "8.0.22");
+            Directory.CreateDirectory(runtime);
+            File.WriteAllText(Path.Combine(runtime, RuntimeName + ".deps.json"), string.Empty);
+            string discovered = DotNet.ResolveInstallDirectory(string.Empty, () => Path.Combine(_root, "missing"), links, false);
+            Assert.That(discovered, Is.Not.EqualTo(links));
+            Assert.That(DotNet.GetAllRuntimes(discovered).Single().PackageVersion, Is.EqualTo("8.0.22"));
+        }
+#endif
+
+        private string CreateHost(string name, bool x86)
+        {
+            string directory = Path.Combine(_root, name);
+            Directory.CreateDirectory(Path.Combine(directory, "shared"));
+            string host = Path.Combine(directory, OS.IsWindows ? "dotnet.exe" : "dotnet");
+            using var stream = File.Create(host);
+            if (OS.IsWindows)
+            {
+                // Only the PE identification fields matter; never execute the fixture.
+                using var writer = new BinaryWriter(stream);
+                writer.Write((ushort)0x5a4d);
+                stream.Position = 0x3c;
+                writer.Write(64);
+                writer.Write(0x00004550u);
+                writer.Write((ushort)(x86 ? 0x014c : 0x8664));
+            }
+            return directory;
+        }
+
         private void AddRuntime(string name, string packageVersion, bool hasManifest = true)
         {
             string path = Path.Combine(_root, "shared", name, packageVersion);
