@@ -70,3 +70,39 @@ jobs:
           path: |
             packages/*.nupkg
             packages/results/
+
+  # Builds the solution and runs the .NET tests. The .NET Framework tests need
+  # Windows, and packages are created and tested only there.
+  Linux:
+    name: Linux Build and Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: ⤵️ Checkout Source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 🛠️ Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            6.0.x
+            7.0.x
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+
+      - name: 🛠️ Install dotnet tools
+        run: dotnet tool restore
+
+      - name: 🔨 Build and Test
+        run: dotnet cake --target=TestAll --configuration=Release
+
+      - name: 💾 Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Linux Test Results
+          path: packages/results/
