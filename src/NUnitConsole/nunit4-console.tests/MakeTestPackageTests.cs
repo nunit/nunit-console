@@ -81,11 +81,27 @@ namespace NUnit.ConsoleRunner
         }
 
         [Test]
-        public void DefaultInternalTraceLevelIsWarning()
+        public void DefaultInternalTraceLevelDoesNotEnableFrameworkTracing()
         {
             var options = ConsoleMocks.Options("test.dll");
             var package = ConsoleRunner.MakeTestPackage(options);
-            Assert.That(package.Settings.GetSetting(FrameworkPackageSettings.InternalTraceLevel), Is.EqualTo("Warning"));
+
+            Assert.That(options.InternalTraceLevel, Is.EqualTo("Warning"));
+            Assert.That(package.Settings.HasSetting(FrameworkPackageSettings.InternalTraceLevel), Is.False);
+            Assert.That(package.SubPackages[0].Settings.HasSetting(FrameworkPackageSettings.InternalTraceLevel), Is.False);
+        }
+
+        [TestCase("Warning")]
+        [TestCase("Off")]
+        [TestCase("Debug")]
+        public void ExplicitInternalTraceLevelIsPassedToFramework(string traceLevel)
+        {
+            var options = ConsoleMocks.Options("test.dll", "--trace=" + traceLevel);
+            var package = ConsoleRunner.MakeTestPackage(options);
+
+            Assert.That(options.InternalTraceLevel, Is.EqualTo(traceLevel));
+            Assert.That(package.Settings.GetSetting(FrameworkPackageSettings.InternalTraceLevel), Is.EqualTo(traceLevel));
+            Assert.That(package.SubPackages[0].Settings.GetSetting(FrameworkPackageSettings.InternalTraceLevel), Is.EqualTo(traceLevel));
         }
 
         [Test]
@@ -131,12 +147,12 @@ namespace NUnit.ConsoleRunner
         }
 
         [Test]
-        public void WhenNoOptionsAreSpecified_PackageContainsOnlyTwoSettings()
+        public void WhenNoOptionsAreSpecified_PackageContainsOnlyWorkDirectory()
         {
             var options = ConsoleMocks.Options("test.dll");
             var package = ConsoleRunner.MakeTestPackage(options);
 
-            string[] expected = new string[] { "WorkDirectory", "InternalTraceLevel" };
+            string[] expected = new string[] { "WorkDirectory" };
             Assert.That(package.Settings.Select(s => s.Name), Is.EquivalentTo(expected));
         }
 
