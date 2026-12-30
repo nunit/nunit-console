@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using NSubstitute;
 using NUnit.Framework;
 
 namespace NUnit.Engine.Services
@@ -47,6 +48,20 @@ namespace NUnit.Engine.Services
             _service.StartService();
 
             Assert.That(_service.ExtensionPoints.Select(ep => ep.Path), Does.Not.Contain("/NUnit/Engine/FrameworkDrivers"));
+        }
+
+        [Test]
+        public void EngineIsTheHostOfItsExtensions()
+        {
+            Assert.That(_service._extensionManager.HostAssembly, Is.SameAs(typeof(ExtensionService).Assembly));
+        }
+
+        [Test]
+        public void EngineIsTheHostWhateverFileSystemIsUsed()
+        {
+            using var service = new ExtensionService(Substitute.For<NUnit.FileSystemAccess.IFileSystem>());
+
+            Assert.That(service._extensionManager.HostAssembly, Is.SameAs(typeof(ExtensionService).Assembly));
         }
 
         [Test]
