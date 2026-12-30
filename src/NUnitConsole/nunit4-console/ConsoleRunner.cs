@@ -50,6 +50,8 @@ namespace NUnit.ConsoleRunner
         //public static readonly int UNLOAD_ERROR = -5;         //No longer in use
         /// <summary>A test run exceeded the timeout specified for the entire run.</summary>
         public static readonly int TEST_RUN_TIMEOUT = -6;
+        /// <summary>The filter selected no tests, or a named test wasn't found, and --fail-on-no-tests was used.</summary>
+        public static readonly int NO_TESTS_SELECTED = -7;
         public static readonly int UNEXPECTED_ERROR = -100;
 
         private readonly ITestEngine _engine;
@@ -221,12 +223,59 @@ namespace NUnit.ConsoleRunner
 
                 // Report tests the framework could not build, such as test cases whose source threw.
                 // They go to stderr so that stdout remains a usable list of test cases.
+                int returnCode;
                 if (_options.NoColor)
-                    return ReportNotRunnableTests(result, Console.Error);
+                    returnCode = ReportNotRunnableTests(result, Console.Error);
+                else
+                    using (new ColorConsole(ColorStyle.Error))
+                        returnCode = ReportNotRunnableTests(result, Console.Error);
 
-                using (new ColorConsole(ColorStyle.Error))
-                    return ReportNotRunnableTests(result, Console.Error);
+                // An empty list is a valid answer when exploring, so this never changes the return code.
+                if (returnCode == ConsoleRunner.OK)
+                    foreach (string warning in FindUnselectedTests(result, _options))
+                        if (_options.NoColor)
+                            Console.Error.WriteLine(warning);
+                        else
+                            using (new ColorConsole(ColorStyle.Warning))
+                                Console.Error.WriteLine(warning);
+
+                return returnCode;
             }
+        }
+
+        /// <summary>
+        /// Returns a warning if the filter options selected no tests in the whole package, and one
+        /// for each test named by --test or --testlist that selected nothing. A name may be that
+        /// of a suite, such as a fixture or namespace. A where clause can't be checked in parts.
+        /// </summary>
+        /// <param name="result">The result of running or exploring the tests.</param>
+        /// <param name="options">The options used to create the filter.</param>
+        internal static IList<string> FindUnselectedTests(XmlNode result, ConsoleOptions options)
+        {
+            var warnings = new List<string>();
+
+            if (options.TestList.Count == 0 && !options.WhereClauseSpecified)
+                return warnings;
+
+            if (result.SelectSingleNode(".//test-case") is null)
+                warnings.Add("Warning: No tests were selected by the test filters.");
+
+            if (options.TestList.Count > 0)
+            {
+                var found = new HashSet<string>();
+                foreach (XmlNode node in result.SelectNodes(".//test-case | .//test-suite")!)
+                {
+                    var fullName = node.GetAttribute("fullname");
+                    if (fullName is not null)
+                        found.Add(fullName);
+                }
+
+                foreach (string testName in options.TestList.Distinct())
+                    if (!found.Contains(testName))
+                        warnings.Add($"Warning: No tests were selected for name '{testName}'.");
+            }
+
+            return warnings;
         }
 
         /// <summary>
@@ -409,6 +458,18 @@ namespace NUnit.ConsoleRunner
                     return ConsoleRunner.INVALID_TEST_FIXTURE;
 
                 var failureCount = summary.FailureCount + summary.ErrorCount + summary.InvalidCount;
+
+                // A run that --stoponerror ended early may not include all the selected tests.
+                if (failureCount == 0 || !_options.StopOnError)
+                {
+                    var warnings = FindUnselectedTests(result, _options);
+                    foreach (string warning in warnings)
+                        writer.WriteLine(ColorStyle.Warning, warning);
+
+                    if (failureCount == 0 && warnings.Count > 0 && _options.FailOnNoTests)
+                        return ConsoleRunner.NO_TESTS_SELECTED;
+                }
+
                 return Math.Min(failureCount, MAXIMUM_RETURN_CODE_ALLOWED);
             }
 

@@ -144,11 +144,11 @@ namespace NUnit.ConsoleRunner
         {
             log.Info($"Finding extensions hosted by agents, using {search.AgentCorePath}");
 
-            // An agent may run a framework the console can't, so list extensions for all of them.
-            var manager = new ExtensionManager { PackagePrefixes = [PACKAGE_PREFIX], IncludeAllTargetFrameworks = true };
+            ExtensionManager? manager = null;
             try
             {
                 var agentCore = Assembly.Load(File.ReadAllBytes(search.AgentCorePath));
+                manager = CreateExtensionManager(agentCore);
                 manager.FindExtensionPoints(agentCore);
                 manager.FindExtensionAssemblies(ENGINE_ASSEMBLY);
                 foreach (var directory in search.ExtensionDirectories)
@@ -174,9 +174,25 @@ namespace NUnit.ConsoleRunner
             finally
             {
                 // Everything listed is a snapshot, so the files can be released now.
-                manager.Dispose();
+                manager?.Dispose();
             }
         }
+
+        /// <summary>
+        /// Create the manager that finds the extensions agents host. As in an agent, their
+        /// HostVersion is compared with the version of nunit.agent.core. Agents may have
+        /// different versions of it, but only the copy given here is used.
+        /// </summary>
+        /// <param name="agentCore">An agent's nunit.agent.core assembly</param>
+        internal static ExtensionManager CreateExtensionManager(Assembly agentCore) =>
+            new ExtensionManager
+            {
+                PackagePrefixes = [PACKAGE_PREFIX],
+                HostAssembly = agentCore,
+
+                // An agent may run a framework the console can't, so list extensions for all of them.
+                IncludeAllTargetFrameworks = true
+            };
 
         // What the search for the extensions agents host needs, as an agent gets it.
         private sealed class AgentSearch

@@ -25,7 +25,9 @@ namespace NUnit.Engine.Services
         private static readonly string PACKAGE_PREFIX = RUNNING_UNDER_CHOCOLATEY ? "nunit-extension-" : "NUnit.Extension.";
 
         // The Extension Manager is available internally to allow direct
-        // access to ExtensionPoints and ExtensionNodes.
+        // access to ExtensionPoints and ExtensionNodes. The engine is always
+        // the host whose version is compared with an extension's HostVersion,
+        // whichever program is running it.
         internal readonly ExtensionManager _extensionManager;
 
         public ExtensionService()
@@ -33,7 +35,8 @@ namespace NUnit.Engine.Services
             _extensionManager = new ExtensionManager
             {
                 TypeExtensionPath = ENGINE_TYPE_EXTENSION_PATH,
-                PackagePrefixes = [PACKAGE_PREFIX]
+                PackagePrefixes = [PACKAGE_PREFIX],
+                HostAssembly = THIS_ASSEMBLY
             };
         }
 
@@ -43,7 +46,8 @@ namespace NUnit.Engine.Services
             _extensionManager = new ExtensionManager(fileSystem)
             {
                 TypeExtensionPath = ENGINE_TYPE_EXTENSION_PATH,
-                PackagePrefixes = [PACKAGE_PREFIX]
+                PackagePrefixes = [PACKAGE_PREFIX],
+                HostAssembly = THIS_ASSEMBLY
             };
         }
 
@@ -52,7 +56,8 @@ namespace NUnit.Engine.Services
             _extensionManager = new ExtensionManager(fileSystem, directoryFinder)
             {
                 TypeExtensionPath = ENGINE_TYPE_EXTENSION_PATH,
-                PackagePrefixes = [PACKAGE_PREFIX]
+                PackagePrefixes = [PACKAGE_PREFIX],
+                HostAssembly = THIS_ASSEMBLY
             };
         }
 

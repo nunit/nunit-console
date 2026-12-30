@@ -99,6 +99,8 @@ namespace NUnit.ConsoleRunner
 
         public bool StopOnError { get; private set; }
 
+        public bool FailOnNoTests { get; private set; }
+
         public bool RunOnMainThread { get; private set; }
 
         public bool WaitBeforeExit { get; private set; }
@@ -288,6 +290,9 @@ namespace NUnit.ConsoleRunner
 
             this.Add("stoponerror", "Stop run immediately upon any test failure or error.",
                 v => StopOnError = !string.IsNullOrEmpty(v));
+
+            this.Add("fail-on-no-tests", "Return an error code if --test, --testlist or --where selects no tests, or if any test named by --test or --testlist isn't found. Without it, only a warning is given. Ignored by --explore.",
+                v => FailOnNoTests = !string.IsNullOrEmpty(v));
 
             this.Add("mainthread", "Run tests on themain thread.",
                 v => RunOnMainThread = !string.IsNullOrEmpty(v));

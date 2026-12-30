@@ -155,6 +155,7 @@ namespace NUnit.ConsoleRunner
         [TestCase("ShowHelp", "help|h")]
         [TestCase("ShowVersion", "version|V")]
         [TestCase(FrameworkPackageSettings.StopOnError, "stoponerror")]
+        [TestCase("FailOnNoTests", "fail-on-no-tests")]
         [TestCase(FrameworkPackageSettings.RunOnMainThread, "mainthread")]
         [TestCase("WaitBeforeExit", "wait")]
         [TestCase("NoHeader", "noheader|noh")]
