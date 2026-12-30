@@ -69,6 +69,9 @@ In-process execution now uses an agent, just as separate processes do. The bundl
 ### Test Run Timeout Exit Code
 When `--testRunTimeout` expires, the console returns `-6` (`TEST_RUN_TIMEOUT`) even if some tests have already failed. On systems that truncate process exit codes to eight bits, this is reported as `250`. The engine adds `timed-out="true"` to the final `test-run` XML element when the run's own timer fires. The existing `--stoponerror` exit codes are unchanged.
 
+### Filters That Select No Tests
+The console now gives a warning when `--test`, `--testlist` or `--where` selects no tests, and for each name in `--test` or `--testlist` that isn't found. The exit code is still `0`, unless you use the new `--fail-on-no-tests` option, which returns `-7` (`NO_TESTS_SELECTED`). On systems that truncate process exit codes to eight bits, this is reported as `249`. If any tests fail, the exit code is the number of failures, as usual. With `--explore`, the warnings go to stderr and the exit code doesn't change.
+
 ### Bundled Extensions
 The `NUnit.Console` package, which combined the console runner with a set of extensions, is no longer published. Install `NUnit.ConsoleRunner`, and then any of these extensions you need:
 * NUnit Project Loader

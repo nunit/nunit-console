@@ -88,6 +88,63 @@ namespace NUnit.ConsoleRunner
             Assert.That(consoleRunner.Execute(), Is.EqualTo(expectedExitCode));
         }
 
+        private const string ONE_TEST =
+            "<test-suite type='TestSuite' fullname='A'><test-suite type='TestFixture' fullname='A.Fixture'>" +
+            "<test-case fullname='A.Fixture.Test1' result='Passed'/></test-suite></test-suite>";
+
+        [TestCase(ONE_TEST, new string[0], 0)]
+        [TestCase(ONE_TEST, new[] { "--test=A.Fixture.Test1" }, 0)]
+        [TestCase(ONE_TEST, new[] { "--test=A.Fixture" }, 0)]
+        [TestCase(ONE_TEST, new[] { "--test=A" }, 0)]
+        [TestCase(ONE_TEST, new[] { "--where=cat==X" }, 0)]
+        [TestCase(ONE_TEST, new[] { "--test=A.Fixture.Test1,A.Fixture.Test2" }, 1)]
+        [TestCase(ONE_TEST, new[] { "--test=A.Fixture.Test2", "--test=A.Fixture.Test2" }, 1)]
+        [TestCase(ONE_TEST, new[] { "--test=a.fixture" }, 1)]
+        [TestCase("", new string[0], 0)]
+        [TestCase("", new[] { "--where=cat==X" }, 1)]
+        [TestCase("", new[] { "--test=A.Fixture.Test1,A.Fixture.Test2" }, 3)]
+        public void FindUnselectedTests_ReturnsExpectedWarnings(string tests, string[] filters, int expectedCount)
+        {
+            var result = ExploreResult(tests);
+            var options = ConsoleMocks.Options(["mock-assembly.dll", .. filters]);
+
+            Assert.That(ConsoleRunner.FindUnselectedTests(result, options), Has.Count.EqualTo(expectedCount));
+        }
+
+        [Test]
+        public void FindUnselectedTests_NamesTheTestThatWasNotFound()
+        {
+            var options = ConsoleMocks.Options("mock-assembly.dll", "--test=A.Fixture.Test1,A.Fixture.Typo");
+
+            Assert.That(ConsoleRunner.FindUnselectedTests(ExploreResult(ONE_TEST), options),
+                Is.EqualTo(["Warning: No tests were selected for name 'A.Fixture.Typo'."]));
+        }
+
+        [TestCase(false, 0, new[] { "--test=A.Typo" })]
+        [TestCase(false, -7, new[] { "--test=A.Typo", "--fail-on-no-tests" })]
+        [TestCase(false, 0, new[] { "--test=Tests.Test", "--fail-on-no-tests" })]
+        [TestCase(false, 0, new[] { "--fail-on-no-tests" })]
+        [TestCase(true, 1, new[] { "--test=Tests.Test,A.Typo", "--fail-on-no-tests" })]
+        public void RunReturnsExitCodeForUnselectedTests(bool failed, int expectedExitCode, string[] args)
+        {
+            var outcome = failed ? "Failed" : "Passed";
+            var failure = failed ? "<failure><message>Test failed</message></failure>" : string.Empty;
+            var doc = new XmlDocument();
+            doc.LoadXml($"<test-run result='{outcome}' testcasecount='1' total='1' passed='{(failed ? 0 : 1)}' failed='{(failed ? 1 : 0)}' " +
+                "warnings='0' inconclusive='0' skipped='0' start-time='2026-01-01 00:00:00Z' end-time='2026-01-01 00:00:01Z' duration='1'>" +
+                $"<test-suite type='Assembly' name='mock-assembly.dll' result='{outcome}' runstate='Runnable'>" +
+                $"<test-case fullname='Tests.Test' result='{outcome}'>{failure}</test-case></test-suite></test-run>");
+
+            var runner = Substitute.For<ITestRunner>();
+            runner.Run(Arg.Any<ITestEventListener>(), Arg.Any<TestFilter>()).Returns(doc.DocumentElement!);
+            _testEngine.GetRunner(Arg.Any<TestPackage>()).Returns(runner);
+            _testEngine.Services.GetService<ITestFilterService>().GetTestFilterBuilder().GetFilter().Returns(TestFilter.Empty);
+
+            var options = ConsoleMocks.Options(["mock-assembly.dll", "--noresult", .. args]);
+
+            Assert.That(new ConsoleRunner(_testEngine, options, new ColorConsoleWriter()).Execute(), Is.EqualTo(expectedExitCode));
+        }
+
         [Test]
         public void ReportNotRunnableTests_AllRunnable_WritesNothingAndReturnsOK()
         {
