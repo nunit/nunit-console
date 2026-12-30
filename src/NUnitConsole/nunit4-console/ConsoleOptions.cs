@@ -99,6 +99,8 @@ namespace NUnit.ConsoleRunner
 
         public bool StopOnError { get; private set; }
 
+        public bool FailOnNoTests { get; private set; }
+
         public bool RunOnMainThread { get; private set; }
 
         public bool WaitBeforeExit { get; private set; }
@@ -138,7 +140,11 @@ namespace NUnit.ConsoleRunner
             get { return workDirectory is not null; }
         }
 
-        public string InternalTraceLevel { get; private set; } = DEFAULT_TRACE_LEVEL;
+        private string? _explicitTraceLevel;
+
+        public string InternalTraceLevel => _explicitTraceLevel ?? DEFAULT_TRACE_LEVEL;
+
+        public bool InternalTraceLevelSpecified => _explicitTraceLevel is not null;
 
         private readonly List<OutputSpecification> resultOutputSpecifications = new List<OutputSpecification>();
         internal IList<OutputSpecification> ResultOutputSpecifications
@@ -285,6 +291,9 @@ namespace NUnit.ConsoleRunner
             this.Add("stoponerror", "Stop run immediately upon any test failure or error.",
                 v => StopOnError = !string.IsNullOrEmpty(v));
 
+            this.Add("fail-on-no-tests", "Return an error code if --test, --testlist or --where selects no tests, or if any test named by --test or --testlist isn't found. Without it, only a warning is given. Ignored by --explore.",
+                v => FailOnNoTests = !string.IsNullOrEmpty(v));
+
             this.Add("mainthread", "Run tests on themain thread.",
                 v => RunOnMainThread = !string.IsNullOrEmpty(v));
 
@@ -331,7 +340,7 @@ namespace NUnit.ConsoleRunner
                 v => DefaultTestNamePattern = parser.RequiredValue(v, "--test-name-format"));
 
             this.Add("trace=", "Set internal trace {LEVEL}.\nValues: Off, Error, Warning, Info, Verbose (Debug)",
-                v => InternalTraceLevel = parser.RequiredValue(v, "--trace", "Off", "Error", "Warning", "Info", "Verbose", "Debug"));
+                v => _explicitTraceLevel = parser.RequiredValue(v, "--trace", "Off", "Error", "Warning", "Info", "Verbose", "Debug"));
 
             this.Add("enable=", "Enables the specified extension. May be repeated.", v =>
             {

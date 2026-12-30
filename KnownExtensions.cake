@@ -31,15 +31,15 @@ public static class KnownExtensions
     // Pluggable Agents for different target frameworks. Versions specified are the latest
     // production releases of each agent, which can be modified in build.cake
     public static readonly ExtensionSpecifier Net462PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net462PluggableAgent", "nunit-extension-net462-pluggable-agent", "4.2.0-beta.1");
+        "NUnit.Extension.Net462PluggableAgent", "nunit-extension-net462-pluggable-agent", "4.2.0-beta.1.3");
     public static readonly ExtensionSpecifier Net80PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net80PluggableAgent", "nunit-extension-net80-pluggable-agent", "4.2.0-beta.1");
+        "NUnit.Extension.Net80PluggableAgent", "nunit-extension-net80-pluggable-agent", "4.2.0-beta.1.1");
     public static readonly ExtensionSpecifier Net90PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net90PluggableAgent", "nunit-extension-net90-pluggable-agent", "4.2.0-beta.1");
+        "NUnit.Extension.Net90PluggableAgent", "nunit-extension-net90-pluggable-agent", "4.2.0-beta.1.1");
     public static ExtensionSpecifier Net10PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net10PluggableAgent", "nunit-extension-net10-pluggable-agent", "4.1.0-beta.2");
+        "NUnit.Extension.Net10PluggableAgent", "nunit-extension-net10-pluggable-agent", "4.1.0-beta.2.1");
     public static ExtensionSpecifier Net11PluggableAgent = new ExtensionSpecifier(
-        "NUnit.Extension.Net11PluggableAgent", "nunit-extension-net11-pluggable-agent", "4.0.0-beta.2");
+        "NUnit.Extension.Net11PluggableAgent", "nunit-extension-net11-pluggable-agent", "4.0.0-beta.2.1");
 
     public static readonly ExtensionSpecifier[] BundledAgents = new ExtensionSpecifier[]
     {
