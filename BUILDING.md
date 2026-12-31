@@ -8,7 +8,7 @@ Note that assemblies in one layer must not reference those in any other layer, e
 Developers should make sure not to introduce any other references.
 
 There are two ways to build NUnit: using the solution file in an IDE or through the build script.
-See also [Building and testing for Linux on a Windows machine](#building-and-testing-for-linux-on-a-windows-machine).
+See also [Building and testing on Linux](#building-and-testing-on-linux).
 
 ## Prerequisites
 
@@ -122,26 +122,18 @@ exe path, and a warning if it is over 252 characters. If you see the warning, or
 tests of the tool fail with "The filename or extension is too long", set `TEMP` to a
 shorter folder, such as `C:\Temp`, before running the build.
 
+### Building and testing on Linux
+
+`./build.sh -t TestAll` builds the solution and runs the .NET tests on Linux, as CI does for every
+pull request. The .NET Framework tests run only on Windows, which is also where the packages are
+created and tested.
+
+The tests need the .NET runtimes listed in [CI.yml](.github/workflows/CI.yml). If the engine can't find
+your .NET installation, set `DOTNET_ROOT` to its folder.
+
 ### Building and testing for Linux on a Windows machine
 
-> _**NOTE:** Instructions in this section have not yet been verified on the latest build of the console and engine.
-If you find problems, please file an issue._
-
-Most of the time, it's not necessary to build or run tests on platforms other than your primary
-platform. The continuous integration which runs on every PR is enough to catch any problems.
-
-Once in a while you may find it desirable to be primarily developing the repository on a Windows
-machine but to run Linux tests on the same set of files while you edit them in Windows.
-One convenient way to do this is to pass the same arguments to
-[build-mono-docker.ps1](.\build-mono-docker.ps1) that you would pass to build.ps1. It requires
-[Docker](https://docs.docker.com/docker-for-windows/install/) to be installed.
-
-For example, to build and test everything: `.\build-mono-docker.ps1 -t test`
-
-This will build a docker image and run a temporary container
-based on the [Mono image](https://hub.docker.com/r/library/mono/) and adding in
-.NET Core. The script mounts the repo inside the container and executes the
-[build.sh](build.sh) Cake bootstrapper with the arguments you specify.
-
-The first build will be slow as it builds the new image, but subsequent runs will
-be much quicker.
+CI is usually enough to catch problems on Linux. To run the Linux tests yourself, use a clone of the
+repository inside [WSL](https://learn.microsoft.com/windows/wsl/install) or a container, with the .NET
+SDK and runtimes installed. Use a separate clone, because builds for the two platforms would
+overwrite each other's files.

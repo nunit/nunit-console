@@ -17,6 +17,9 @@ BuildSettings.Initialize(
     title: "NUnit Console and Engine",
     githubRepository: "nunit-console",
     solutionFile: "NUnitConsole.slnx",
+    // The default pattern finds only .exe files. Linux and macOS have none for .NET, and
+    // can't run the .NET Framework ones.
+    unitTests: IsRunningOnWindows() ? null : "net10.0/nunit4-console.tests|net10.0/nunit.engine.tests",
     unitTestRunner: testSuiteRunner,
     exemptFiles: new[] { "Options.cs", "ProcessUtils.cs", "ProcessUtilsTests.cs", "CallerArgumentExpressionAttribute.cs" });
 
