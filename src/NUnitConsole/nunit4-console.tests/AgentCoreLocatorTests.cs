@@ -9,9 +9,9 @@ namespace NUnit.ConsoleRunner
 {
     /// <summary>
     /// The console reads the extension points that agents host from an agent's
-    /// nunit.agent.core.dll. It takes it from beside an in-process agent whose
-    /// runtime the console can load, or else from the agent folder of a launcher's
-    /// package, where agents built on NUnit.Agent.Core keep it.
+    /// nunit.agent.core.dll. It takes it from the agent folder of a launcher's
+    /// package, where agents built on NUnit.Agent.Core keep it, for a runtime the
+    /// console can load.
     /// </summary>
     public class AgentCoreLocatorTests
     {
@@ -52,23 +52,22 @@ namespace NUnit.ConsoleRunner
             return tools;
         }
 
-        private static string InProcessAgent(string tools, string name) => Path.Combine(tools, "agent", name + ".exe");
         private static string Launcher(string tools, string name) => Path.Combine(tools, "net462", name + "-launcher.dll");
         private static string AgentCore(string tools) => Path.Combine(tools, "agent", "nunit.agent.core.dll");
 
         [Test]
-        public void InProcessAgentForTheRuntimeIsUsed()
+        public void AgentForTheRuntimeIsUsed()
         {
             var net462 = CreateAgentPackage("net462-agent");
             var net10 = CreateAgentPackage("net10-agent");
-            var inProcess = new[]
+            var launchers = new[]
             {
-                new AgentAssembly(InProcessAgent(net462, "net462-agent"), NET462),
-                new AgentAssembly(InProcessAgent(net10, "net10-agent"), NET10),
+                new AgentLauncherAssembly(Launcher(net462, "net462-agent"), NET462),
+                new AgentLauncherAssembly(Launcher(net10, "net10-agent"), NET10),
             };
 
-            Assert.That(AgentCoreLocator.FindAgentCore(inProcess, [], NETFRAMEWORK_RUNTIME), Is.SamePath(AgentCore(net462)));
-            Assert.That(AgentCoreLocator.FindAgentCore(inProcess, [], NET10_RUNTIME), Is.SamePath(AgentCore(net10)));
+            Assert.That(AgentCoreLocator.FindAgentCore(launchers, NETFRAMEWORK_RUNTIME), Is.SamePath(AgentCore(net462)));
+            Assert.That(AgentCoreLocator.FindAgentCore(launchers, NET10_RUNTIME), Is.SamePath(AgentCore(net10)));
         }
 
         [Test]
@@ -77,37 +76,14 @@ namespace NUnit.ConsoleRunner
             var net80 = CreateAgentPackage("net80-agent");
             var net10 = CreateAgentPackage("net10-agent");
             var net11 = CreateAgentPackage("net11-agent");
-            var inProcess = new[]
+            var launchers = new[]
             {
-                new AgentAssembly(InProcessAgent(net80, "net80-agent"), NET80),
-                new AgentAssembly(InProcessAgent(net11, "net11-agent"), NET11),
-                new AgentAssembly(InProcessAgent(net10, "net10-agent"), NET10),
+                new AgentLauncherAssembly(Launcher(net80, "net80-agent"), NET80),
+                new AgentLauncherAssembly(Launcher(net11, "net11-agent"), NET11),
+                new AgentLauncherAssembly(Launcher(net10, "net10-agent"), NET10),
             };
 
-            Assert.That(AgentCoreLocator.FindAgentCore(inProcess, [], NET10_RUNTIME), Is.SamePath(AgentCore(net10)));
-        }
-
-        [Test]
-        public void LauncherPackageIsUsedWhenNoInProcessAgentMatches()
-        {
-            var net10 = CreateAgentPackage("net10-agent");
-            var net80 = CreateAgentPackage("net80-agent");
-            var inProcess = new[] { new AgentAssembly(InProcessAgent(net10, "net10-agent"), NET10) };
-            var launchers = new[] { new AgentAssembly(Launcher(net80, "net80-agent"), NET80) };
-
-            Assert.That(AgentCoreLocator.FindAgentCore(inProcess, launchers, new FrameworkName(".NETCoreApp,Version=v9.0")),
-                Is.SamePath(AgentCore(net80)));
-        }
-
-        [Test]
-        public void InProcessAgentIsPreferredToLauncher()
-        {
-            var inProcessPackage = CreateAgentPackage("net10-agent");
-            var launcherPackage = CreateAgentPackage("other-net10-agent");
-            var inProcess = new[] { new AgentAssembly(InProcessAgent(inProcessPackage, "net10-agent"), NET10) };
-            var launchers = new[] { new AgentAssembly(Launcher(launcherPackage, "other-net10-agent"), NET10) };
-
-            Assert.That(AgentCoreLocator.FindAgentCore(inProcess, launchers, NET10_RUNTIME), Is.SamePath(AgentCore(inProcessPackage)));
+            Assert.That(AgentCoreLocator.FindAgentCore(launchers, NET10_RUNTIME), Is.SamePath(AgentCore(net10)));
         }
 
         [Test]
@@ -117,30 +93,29 @@ namespace NUnit.ConsoleRunner
             var ours = CreateAgentPackage("net80-agent");
             var launchers = new[]
             {
-                new AgentAssembly(Launcher(thirdParty, "third-party-agent"), NET10),
-                new AgentAssembly(Launcher(ours, "net80-agent"), NET80),
+                new AgentLauncherAssembly(Launcher(thirdParty, "third-party-agent"), NET10),
+                new AgentLauncherAssembly(Launcher(ours, "net80-agent"), NET80),
             };
 
-            Assert.That(AgentCoreLocator.FindAgentCore([], launchers, NET10_RUNTIME), Is.SamePath(AgentCore(ours)));
+            Assert.That(AgentCoreLocator.FindAgentCore(launchers, NET10_RUNTIME), Is.SamePath(AgentCore(ours)));
         }
 
         [Test]
         public void NothingIsFoundWhenNoAgentMatchesTheRuntime()
         {
             var net462 = CreateAgentPackage("net462-agent");
-            var inProcess = new[] { new AgentAssembly(InProcessAgent(net462, "net462-agent"), NET462) };
-            var launchers = new[] { new AgentAssembly(Launcher(net462, "net462-agent"), NET462) };
+            var launchers = new[] { new AgentLauncherAssembly(Launcher(net462, "net462-agent"), NET462) };
 
-            Assert.That(AgentCoreLocator.FindAgentCore(inProcess, launchers, NET10_RUNTIME), Is.Null);
+            Assert.That(AgentCoreLocator.FindAgentCore(launchers, NET10_RUNTIME), Is.Null);
         }
 
         [Test]
         public void AgentWithoutTargetFrameworkIsSkipped()
         {
             var package = CreateAgentPackage("unknown-agent");
-            var inProcess = new[] { new AgentAssembly(InProcessAgent(package, "unknown-agent"), null) };
+            var launchers = new[] { new AgentLauncherAssembly(Launcher(package, "unknown-agent"), null) };
 
-            Assert.That(AgentCoreLocator.FindAgentCore(inProcess, [], NET10_RUNTIME), Is.Null);
+            Assert.That(AgentCoreLocator.FindAgentCore(launchers, NET10_RUNTIME), Is.Null);
         }
     }
 }

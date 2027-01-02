@@ -59,9 +59,10 @@ Various options have been removed or changed in some way.
 ### Running Tests in Process
 By default, each test assembly runs in a separate agent process. Use `--inprocess` to run tests in the console's own process.
 
-In-process execution now uses an agent, just as separate processes do. The bundled .NET Framework 4.6.2 and .NET 10.0 agents support it. Tests can only run in process if the runner itself can load them:
+In-process execution is built into the engine, so it doesn't depend on any agent package. Tests can only run in process if the runner itself can load them:
 * `nunit-console` runs only .NET Framework tests in process.
-* `nunit-netcore-console` runs only .NET Core and .NET tests in process, and is only guaranteed to run those targeting .NET 10.0 or lower.
+* `nunit-netcore-console` runs only .NET Core and .NET tests in process, and only those targeting the version of .NET it is running on or lower. That is normally .NET 10.0.
+* Tests that require X86 can't run in a 64-bit runner process.
 
 ### Explore Reports Tests That Are Not Runnable
 `--explore` now lists on stderr the tests the framework marked as not runnable, such as test cases whose `TestCaseSource` threw, with the reason and any stack trace. It also returns the code a run of the same tests would return: the number of such tests, or `-4` (`INVALID_TEST_FIXTURE`) if a fixture is not runnable, or `-2` (`INVALID_ASSEMBLY`) if an assembly is not. Previously it always returned `0`. Stdout and any requested explore output files are unchanged.
@@ -100,7 +101,7 @@ The constructor for `TestPackage(string fileName)` no longer exists. Instead, `n
 The engine package no longer comes with any agents. Authors of runners should reference packages for any agents they wish to use along with the engine itself.
 
 ### Process Model
-The `ProcessModel` setting has been removed. To run tests in process, set `RequestedAgentType` to `InProcess` and reference the package for an agent that supports it.
+The `ProcessModel` setting has been removed. To run tests in process, set `RequestedAgentType` to `InProcess`. No agent package is needed.
 
 ### Engine Services
 The `UserSettings` and `RecentFiles` services have been removed from the engine. This is only a breaking change for authors of 3rd party runners using those engine services. Runners should manage their own settings, which is what the console runner now does, making the change transparent to users of the runner.

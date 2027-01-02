@@ -2,32 +2,32 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.Versioning;
 
 using NUnit.Common;
+using NUnit.Engine.Agents;
 using NUnit.Engine.Extensibility;
-using NUnit.Extensibility;
 
 namespace NUnit.Engine.Services
 {
     /// <summary>
-    /// InProcessAgentProvider provides a single in-process agent targeting
-    /// either net462 or net10.0. These two target versions match the two targets
-    /// used by the NUnit engine and console runner. More flexible targeting is
-    /// a desirable feature, which may be introduced at a later time.
+    /// InProcessAgentProvider provides an agent from the engine's own copy of
+    /// NUnit.Agent.Core, which runs tests in the current process. The tests run
+    /// on the runtime the process is using, whatever they target.
     /// </summary>
     internal class InProcessAgentProvider : Service, ITestAgentProvider
     {
 #if NETFRAMEWORK
-        private static readonly FrameworkName AGENT_RUNTIME = new FrameworkName(".NETFramework", new Version(4, 6, 2));
+        private static readonly FrameworkName AGENT_RUNTIME = new FrameworkName(FrameworkIdentifiers.NetFramework, new Version(4, 6, 2));
+        private const string RUNTIME_DISPLAY_NAME = ".NET Framework";
 #else
-        private static readonly FrameworkName AGENT_RUNTIME = new FrameworkName(".NETCoreApp", new Version(10, 0));
+        // May be later than the runtime we were built for, if the runner rolled forward.
+        private static readonly FrameworkName AGENT_RUNTIME =
+            new FrameworkName(FrameworkIdentifiers.NetCoreApp, new Version(Environment.Version.Major, Environment.Version.Minor));
+        private static readonly string RUNTIME_DISPLAY_NAME = $".NET {AGENT_RUNTIME.Version}";
 #endif
 
         private static readonly Logger log = InternalTrace.GetLogger(typeof(InProcessAgentProvider));
-
-        private const string INPROCESS_AGENTS_PATH = "/NUnit/Engine/InProcessAgents";
 
         // Runners request this agent by name via the RequestedAgentName setting.
         // The console's --inprocess option depends on it, so don't change it lightly.
@@ -35,28 +35,19 @@ namespace NUnit.Engine.Services
 
         private static readonly IList<TestAgentInfo> NO_AGENTS = new List<TestAgentInfo>().AsReadOnly();
 
-        private readonly TestAgentInfo _agentInfo;
-        private readonly IList<TestAgentInfo> _availableAgents;
-
-        private ExtensionService? _extensionService;
-
-        public InProcessAgentProvider()
-        {
-            _agentInfo = new TestAgentInfo(AGENT_NAME, TestAgentType.InProcess, AGENT_RUNTIME);
-            _availableAgents = new List<TestAgentInfo> { _agentInfo }.AsReadOnly();
-        }
+        private static readonly IList<TestAgentInfo> AVAILABLE_AGENTS =
+            new List<TestAgentInfo> { new TestAgentInfo(AGENT_NAME, TestAgentType.InProcess, AGENT_RUNTIME) }.AsReadOnly();
 
         #region ITestAgentProvider Implementation
 
         /// <summary>
-        /// Gets a read-only list containing <see cref="TestAgentInfo"/> when a compatible
-        /// in-process agent extension is installed and enabled.
+        /// Gets a read-only list containing the <see cref="TestAgentInfo"/> of the in-process agent.
         /// </summary>
-        public IList<TestAgentInfo> AvailableAgents => FindAgentNode() is not null ? _availableAgents : NO_AGENTS;
+        public IList<TestAgentInfo> AvailableAgents => AVAILABLE_AGENTS;
 
         public IList<TestAgentInfo> GetAgentsForPackage(TestPackage package)
         {
-            return IsAgentAvailable(package) ? _availableAgents : NO_AGENTS;
+            return IsAgentAvailable(package) ? AVAILABLE_AGENTS : NO_AGENTS;
         }
 
         // Required by the interface, but in-process agents never exit independently.
@@ -82,20 +73,8 @@ namespace NUnit.Engine.Services
             if (requestedType.Length > 0 && !typeMatches)
                 return false;
 
-            if (package.Settings.GetSetting(SettingDefinitions.ImageTargetFrameworkName.Name) is not string name)
-                return false;
-
-            var targetFramework = new FrameworkName(name);
-            if (!targetFramework.Identifier.Equals(AGENT_RUNTIME.Identifier))
-                return false;
-
-#if NETFRAMEWORK
-            // .NET Framework 4.x updates in place: the installed runtime (typically 4.8.1)
-            // can load any 4.x target, regardless of the version we were built for.
-            return FindAgentNode() is not null;
-#else
-            return targetFramework.Version <= AGENT_RUNTIME.Version && FindAgentNode() is not null;
-#endif
+            return package.Settings.HasSetting(SettingDefinitions.ImageTargetFrameworkName)
+                && GetRefusalReason(package) is null;
         }
 
         public ITestAgent GetAgent(TestPackage package)
@@ -104,26 +83,8 @@ namespace NUnit.Engine.Services
                 throw new InvalidOperationException(
                     $"No agents are available for package {package.Name}. GetAgent should not be called when IsAgentAvailable returns false.");
 
-            Guard.OperationValid(_extensionService is not null, "ExtensionService is not available.");
-            // Several pluggable agents may provide in-process agents; use the one built for our runtime.
-            var node = FindAgentNode()
-                ?? throw new InvalidOperationException($"No in-process agent extension for {AGENT_RUNTIME} is installed at {INPROCESS_AGENTS_PATH}.");
-
-            object extension;
-            try
-            {
-                // In-process agents take their agent id as a constructor argument. Each package
-                // (one per assembly) gets its own agent, so each needs its own id.
-                extension = node.CreateExtensionObject(Guid.NewGuid());
-            }
-            catch (Exception ex)
-            {
-                throw new InvalidOperationException(
-                    $"Extension {node.TypeName} at {INPROCESS_AGENTS_PATH} could not be created.", ex);
-            }
-
-            var agent = extension as ITestAgent ?? throw new InvalidOperationException(
-                $"Extension {node.TypeName} at {INPROCESS_AGENTS_PATH} does not implement ITestAgent.");
+            // Each package (one per assembly) gets its own agent, so each needs its own id.
+            var agent = new InProcessTestAgent(Guid.NewGuid());
 
             log.Info($"Selected agent {AGENT_NAME} ({agent.Id})");
             package.ApplySetting(SettingDefinitions.SelectedAgentName.WithValue(AGENT_NAME), false);
@@ -139,66 +100,32 @@ namespace NUnit.Engine.Services
 
         #region Helper Methods
 
-        private ExtensionNode? FindAgentNode() => _extensionService is null
-            ? null
-            : SelectAgentNode(_extensionService.GetExtensionNodes(INPROCESS_AGENTS_PATH), AGENT_RUNTIME);
-
         /// <summary>
-        /// Selects an enabled in-process agent node whose TargetFramework property matches
-        /// the given runtime, or null if none does.
+        /// Explains why an assembly can't run in the current process. Returns null
+        /// if it can, or if its target framework isn't known.
         /// </summary>
-        internal static T? SelectAgentNode<T>(IEnumerable<T> nodes, FrameworkName runtime)
-            where T : class, IExtensionNode
+        internal static string? GetRefusalReason(TestPackage package)
         {
-            foreach (var node in nodes)
-            {
-                if (!node.Enabled)
-                    continue;
+            string targetName = package.Settings.GetValueOrDefault(SettingDefinitions.ImageTargetFrameworkName);
+            if (targetName.Length == 0)
+                return null;
 
-                foreach (var value in node.GetValues("TargetFramework"))
-                {
-                    if (TryParseFrameworkName(value, out var framework) && framework.Equals(runtime))
-                        return node;
-                }
-            }
+            var target = new FrameworkName(targetName);
+            bool canLoad = target.Identifier == AGENT_RUNTIME.Identifier;
+#if !NETFRAMEWORK
+            // .NET Framework 4.x updates in place: the installed runtime (typically 4.8.1)
+            // can load any 4.x target, so the version is only compared for .NET.
+            canLoad &= target.Version <= AGENT_RUNTIME.Version;
+#endif
+            if (!canLoad)
+                return $"It targets {targetName}, which can't run in the current {RUNTIME_DISPLAY_NAME} process.";
+
+            bool requiresX86 = package.Settings.GetValueOrDefault(SettingDefinitions.ImageRequiresX86)
+                || package.Settings.GetValueOrDefault(SettingDefinitions.RunAsX86);
+            if (requiresX86 && Environment.Is64BitProcess)
+                return "It requires X86, which can't run in the current 64-bit process.";
 
             return null;
-        }
-
-        private static bool TryParseFrameworkName(string value, [NotNullWhen(true)] out FrameworkName? framework)
-        {
-            try
-            {
-                framework = new FrameworkName(value);
-                return true;
-            }
-            catch (ArgumentException)
-            {
-                framework = null;
-                return false;
-            }
-        }
-
-        #endregion
-
-        #region Service Overrides
-
-        public override void StartService()
-        {
-            // The base call verifies that a ServiceContext exists and marks the service as started.
-            base.StartService();
-
-            try
-            {
-                // GetService throws if ExtensionService is not registered.
-                _extensionService = ServiceContext.GetService<ExtensionService>();
-            }
-            catch (Exception ex)
-            {
-                Status = ServiceStatus.Error;
-                log.Error($"Failed to start InProcessAgentProvider: {ex}");
-                throw;
-            }
         }
 
         #endregion

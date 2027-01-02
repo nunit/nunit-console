@@ -23,7 +23,6 @@ namespace NUnit.ConsoleRunner
     /// </summary>
     internal sealed class ExtensionListing
     {
-        private const string IN_PROCESS_AGENTS_PATH = "/NUnit/Engine/InProcessAgents";
         private const string AGENT_LAUNCHERS_PATH = "/NUnit/Engine/AgentLaunchers";
         private const string TARGET_FRAMEWORK_PROPERTY = "TargetFramework";
 
@@ -118,26 +117,19 @@ namespace NUnit.ConsoleRunner
 
         private static string? FindAgentCore(IExtensionService engineService)
         {
-            var extensions = engineService.Extensions.ToList();
-
-            return AgentCoreLocator.FindAgentCore(
-                GetAgentAssemblies(extensions, IN_PROCESS_AGENTS_PATH),
-                GetAgentAssemblies(extensions, AGENT_LAUNCHERS_PATH),
-                CURRENT_RUNTIME);
-        }
-
-        private static List<AgentAssembly> GetAgentAssemblies(IEnumerable<ExtensionInfo> extensions, string path) =>
-            extensions
-                .Where(e => e.Path == path)
-                .Select(e => new AgentAssembly(
+            var launchers = engineService.Extensions
+                .Where(e => e.Path == AGENT_LAUNCHERS_PATH)
+                .Select(e => new AgentLauncherAssembly(
                     e.AssemblyPath,
-                    e.Properties.TryGetValue(TARGET_FRAMEWORK_PROPERTY, out var values) && values.Count > 0 ? values[0] : null))
-                .ToList();
+                    e.Properties.TryGetValue(TARGET_FRAMEWORK_PROPERTY, out var values) && values.Count > 0 ? values[0] : null));
+
+            return AgentCoreLocator.FindAgentCore(launchers, CURRENT_RUNTIME);
+        }
 
         /// <summary>
         /// Find the extensions hosted by agents. The agent's nunit.agent.core.dll
-        /// is loaded from its bytes, outside any load context, so that an
-        /// in-process agent loaded later still binds to its own copy. A failure
+        /// is loaded from its bytes, outside any load context, so that the
+        /// engine still binds to its own copy when it runs tests in-process. A failure
         /// is logged and leaves the agents' extensions unlisted.
         /// </summary>
         private static void FindAgentExtensions(AgentSearch search, List<ExtensionPointInfo> points, List<ExtensionInfo> extensions)

@@ -9,12 +9,11 @@ using System.Runtime.Versioning;
 namespace NUnit.ConsoleRunner
 {
     /// <summary>
-    /// The location and target framework of an agent's assembly: an in-process
-    /// agent, or the launcher of an agent that runs in its own process.
+    /// The location and target framework of an agent launcher's assembly.
     /// </summary>
-    internal sealed class AgentAssembly
+    internal sealed class AgentLauncherAssembly
     {
-        public AgentAssembly(string assemblyPath, string? targetFramework)
+        public AgentLauncherAssembly(string assemblyPath, string? targetFramework)
         {
             AssemblyPath = assemblyPath;
             TargetFramework = targetFramework;
@@ -35,31 +34,17 @@ namespace NUnit.ConsoleRunner
 
         /// <summary>
         /// Find nunit.agent.core.dll for an agent whose target framework the
-        /// runtime can load. An in-process agent has it in its own directory.
-        /// For a launcher, agents built on NUnit.Agent.Core keep it in the agent
-        /// directory of the launcher's package. In-process agents are preferred,
-        /// then the highest target framework version the runtime can load.
+        /// runtime can load. Agents built on NUnit.Agent.Core keep it in the agent
+        /// directory of the launcher's package. The highest target framework
+        /// version the runtime can load is preferred.
         /// </summary>
-        /// <param name="inProcessAgents">The installed in-process agents</param>
         /// <param name="launchers">The installed agent launchers</param>
         /// <param name="runtime">The runtime the console is running under</param>
         /// <returns>The path to nunit.agent.core.dll, or null if none was found</returns>
-        public static string? FindAgentCore(
-            IEnumerable<AgentAssembly> inProcessAgents,
-            IEnumerable<AgentAssembly> launchers,
-            FrameworkName runtime)
+        public static string? FindAgentCore(IEnumerable<AgentLauncherAssembly> launchers, FrameworkName runtime)
         {
-            return FindAgentCore(inProcessAgents, runtime, Path.GetDirectoryName)
-                ?? FindAgentCore(launchers, runtime, LauncherAgentDirectory);
-        }
-
-        private static string? FindAgentCore(
-            IEnumerable<AgentAssembly> agents,
-            FrameworkName runtime,
-            Func<string, string?> getAgentDirectory)
-        {
-            var candidates = agents
-                .Select(agent => new { Agent = agent, Framework = ParseFramework(agent.TargetFramework) })
+            var candidates = launchers
+                .Select(launcher => new { Launcher = launcher, Framework = ParseFramework(launcher.TargetFramework) })
                 .Where(c => c.Framework is not null
                     && c.Framework.Identifier == runtime.Identifier
                     && c.Framework.Version <= runtime.Version)
@@ -67,7 +52,7 @@ namespace NUnit.ConsoleRunner
 
             foreach (var candidate in candidates)
             {
-                var directory = getAgentDirectory(candidate.Agent.AssemblyPath);
+                var directory = LauncherAgentDirectory(candidate.Launcher.AssemblyPath);
                 if (directory is null)
                     continue;
 

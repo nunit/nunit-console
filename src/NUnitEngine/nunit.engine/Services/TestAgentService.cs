@@ -119,8 +119,8 @@ namespace NUnit.Engine.Services
                 // No fallback to other providers: the user asked for this agent specifically.
                 var provider = candidates[0];
                 if (!provider.IsAgentAvailable(package))
-                    throw new InvalidOperationException(AddLocalRuntimeDiagnostic(
-                        $"Agent '{requestedAgent}' cannot run package {package.Name}.", runtimeSetting, candidates));
+                    throw new InvalidOperationException(AddDiagnostic(
+                        $"Agent '{requestedAgent}' cannot run package {package.Name}.", package, candidates));
 
                 return AcquireAgent(provider, package);
             }
@@ -130,21 +130,27 @@ namespace NUnit.Engine.Services
                     return AcquireAgent(agentSource, package);
 
             if (TryGetRequestedAgentType(package, out string? requestedType, out _))
-                throw new InvalidOperationException(AddLocalRuntimeDiagnostic(
-                    $"No available agent of type '{requestedType}' can run package {package.Name}.", runtimeSetting, candidates));
+                throw new InvalidOperationException(AddDiagnostic(
+                    $"No available agent of type '{requestedType}' can run package {package.Name}.", package, candidates));
 
-            throw new InvalidOperationException(AddLocalRuntimeDiagnostic(
-                "No available agent matches the TestPackage", runtimeSetting, candidates));
+            throw new InvalidOperationException(AddDiagnostic(
+                "No available agent matches the TestPackage", package, candidates));
         }
 
-        // Explain local platform restrictions only after all selected providers
-        // have declined the request. A remote provider can still run the package.
-        private static string AddLocalRuntimeDiagnostic(string message, string runtimeSetting, IEnumerable<ITestAgentProvider> candidates)
+        // Explain restrictions of this platform and process only after all selected
+        // providers have declined the request. A remote provider can still run the package.
+        private static string AddDiagnostic(string message, TestPackage package, IEnumerable<ITestAgentProvider> candidates)
         {
+            string runtimeSetting = package.Settings.GetValueOrDefault(SettingDefinitions.TargetFrameworkName);
             if (!Platform.IsWindows &&
                 runtimeSetting.StartsWith(FrameworkIdentifiers.NetFramework + ",", StringComparison.OrdinalIgnoreCase) &&
                 candidates.Any(provider => provider is LocalProcessAgentProvider))
                 return message.TrimEnd('.') + ". Local .NET Framework test execution requires Windows.";
+
+            // Don't explain the in-process agent to someone who didn't ask for it
+            if (candidates.All(provider => provider is InProcessAgentProvider) &&
+                InProcessAgentProvider.GetRefusalReason(package) is string reason)
+                return message.TrimEnd('.') + ". " + reason;
 
             return message;
         }
