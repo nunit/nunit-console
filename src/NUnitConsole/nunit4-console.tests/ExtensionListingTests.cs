@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using NSubstitute;
 using NUnit.Engine;
 using NUnit.Engine.Extensibility;
@@ -14,8 +15,8 @@ namespace NUnit.ConsoleRunner
     /// <summary>
     /// The console lists the engine's extensions, which it gets from the engine,
     /// together with extensions hosted by agents, such as framework drivers, which
-    /// it finds itself the way an agent does, starting from the agent's
-    /// nunit.agent.core.dll. Here the test assembly stands in for it, declaring the
+    /// it finds itself the way an agent does, using the extension points of
+    /// nunit.agent.core. Here the test assembly usually stands in for it, declaring the
     /// agent's extension point, and a fake extension package beside the test output
     /// holds a fake driver factory. The engine finds that factory too, but without
     /// an extension point, so it reports it as Unknown.
@@ -33,8 +34,8 @@ namespace NUnit.ConsoleRunner
         private const string FAKES_DIR = "netstandard2.0";
 #endif
 
-        private static readonly string TEST_ASSEMBLY_PATH = typeof(ExtensionListingTests).Assembly.Location;
-        private static readonly string TEST_DIRECTORY = Path.GetDirectoryName(TEST_ASSEMBLY_PATH)!;
+        private static readonly Assembly TEST_ASSEMBLY = typeof(ExtensionListingTests).Assembly;
+        private static readonly string TEST_DIRECTORY = Path.GetDirectoryName(TEST_ASSEMBLY.Location)!;
         private static readonly string FAKE_PACKAGE = Path.Combine(TEST_DIRECTORY, "NUnit.Extension.FakeAgentDriver");
         private static readonly string FAKES_PATH = Path.GetFullPath(Path.Combine(TEST_DIRECTORY, "..", "fakes", FAKES_DIR, "FakeExtensions.dll"));
 
@@ -82,7 +83,7 @@ namespace NUnit.ConsoleRunner
             _engineService.Extensions.Returns(new[] { unknownDriver });
         }
 
-        private ExtensionListing ListWithAgentCore() => new ExtensionListing(_engineService, TEST_ASSEMBLY_PATH);
+        private ExtensionListing ListWithAgentCore() => new ExtensionListing(_engineService, TEST_ASSEMBLY);
 
         [Test]
         public void EngineExtensionPointsAreListed()
@@ -133,7 +134,7 @@ namespace NUnit.ConsoleRunner
         {
             Directory.Delete(FAKE_PACKAGE, true);
 
-            var listing = new ExtensionListing(_engineService, TEST_ASSEMBLY_PATH, extensionDirectories: new[] { _extensionDirectory });
+            var listing = new ExtensionListing(_engineService, TEST_ASSEMBLY, extensionDirectories: new[] { _extensionDirectory });
 
             var listed = listing.Extensions.Where(e => e.TypeName == FAKE_DRIVER).ToList();
             Assert.That(listed, Has.Count.EqualTo(1));
@@ -143,7 +144,7 @@ namespace NUnit.ConsoleRunner
         [Test]
         public void DisabledDriverIsListedAsDisabled()
         {
-            var listing = new ExtensionListing(_engineService, TEST_ASSEMBLY_PATH, disabledExtensions: new[] { FAKE_DRIVER });
+            var listing = new ExtensionListing(_engineService, TEST_ASSEMBLY, disabledExtensions: new[] { FAKE_DRIVER });
 
             var listed = listing.Extensions.Single(e => e.TypeName == FAKE_DRIVER);
             Assert.That(listed.Enabled, Is.False);
@@ -154,7 +155,7 @@ namespace NUnit.ConsoleRunner
         {
             // The console applies --enable before --disable, as the agent does.
             var listing = new ExtensionListing(
-                _engineService, TEST_ASSEMBLY_PATH, enabledExtensions: new[] { FAKE_DRIVER }, disabledExtensions: new[] { FAKE_DRIVER });
+                _engineService, TEST_ASSEMBLY, enabledExtensions: new[] { FAKE_DRIVER }, disabledExtensions: new[] { FAKE_DRIVER });
 
             var listed = listing.Extensions.Single(e => e.TypeName == FAKE_DRIVER);
             Assert.That(listed.Enabled, Is.False);
@@ -195,12 +196,16 @@ namespace NUnit.ConsoleRunner
 #endif
 
         [Test]
-        public void WithoutAnAgentTheEngineListIsUnchanged()
+        public void DriverIsListedWhenNoAgentIsInstalled()
         {
-            var listing = new ExtensionListing(_engineService, null);
+            // The engine service has no agent launchers. Tests run in-process can still use drivers.
+            var listing = new ExtensionListing(_engineService, [], [], []);
 
-            Assert.That(listing.ExtensionPoints.Select(ep => ep.Path), Is.EqualTo(new[] { ENGINE_POINT }));
-            Assert.That(listing.Extensions.Select(e => e.TypeName), Is.EqualTo(new[] { FAKE_DRIVER }));
+            var listed = listing.Extensions.Where(e => e.TypeName == FAKE_DRIVER).ToList();
+
+            Assert.That(listing.ExtensionPoints.Select(ep => ep.Path), Does.Contain(AGENT_DRIVER_POINT));
+            Assert.That(listed, Has.Count.EqualTo(1));
+            Assert.That(listed[0].Path, Is.EqualTo(AGENT_DRIVER_POINT));
         }
     }
 }

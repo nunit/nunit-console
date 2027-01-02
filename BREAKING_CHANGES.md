@@ -18,7 +18,7 @@ There are two builds of the console runner. `nunit-console` runs under .NET Fram
 This is the platform the runner itself uses. Your tests may target other platforms, depending on the agents you have installed.
 
 ### Pluggable Agents
-There are no longer built-in agents. All agents are now pluggable extensions and may be installed and uninstalled separately. In order to simplify things for the general user, the console runner comes with several bundled agents. The following agents are included:
+There are no longer built-in agents for running tests in a separate process. Those agents are now pluggable extensions and may be installed and uninstalled separately. In order to simplify things for the general user, the console runner comes with several bundled agents. The following agents are included:
 
 * .NET Framework 4.6.2 Pluggable Agent
 * .NET 8.0 Pluggable Agent
@@ -134,7 +134,7 @@ Test assemblies are now loaded for each operation that needs them and released w
 * Static initializers in the test assemblies are normally executed again each time the assemblies are loaded.
 * The `DisposeRunners` setting is obsolete and has no effect.
 
-There is one exception. When .NET tests are run in process, the assemblies stay loaded and the files stay locked until the program ends. Changes to the assemblies aren't picked up, and static initializers aren't executed again. See [nunit/NUnit.Agent.Core#25](https://github.com/nunit/NUnit.Agent.Core/issues/25). This doesn't apply to .NET Framework tests run in process, which are loaded in a separate `AppDomain`.
+There is one exception. When .NET tests are run in process, the assemblies stay loaded and the files stay locked until `Unload` or `Reload` is called or the runner is disposed. An assembly that contains a generic test method stays locked until the program ends. This doesn't apply to .NET Framework tests run in process, which are loaded in a separate `AppDomain`.
 
 ### Extension Service
 In order to better isolate `NUnit.Extensibility`, `IExtensionService` no longer uses types from the extensibility API:

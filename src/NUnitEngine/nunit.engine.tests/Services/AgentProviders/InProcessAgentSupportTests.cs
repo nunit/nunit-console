@@ -118,6 +118,27 @@ namespace NUnit.Engine.Services
                 Assert.That(_provider.IsAgentAvailable(package), Is.True);
         }
 
+        // Only assemblies built without a TargetFrameworkAttribute have no target framework
+        [Test]
+        public void AssemblyWithUnknownTargetIsRefusedWithTheReason()
+        {
+            var package = CreatePackage(CURRENT_RUNTIME.FullName);
+            package.RemoveSetting(SettingDefinitions.ImageTargetFrameworkName, false);
+
+            AssertIsRefused(package, "target framework is unknown");
+        }
+
+        [TestCase("ImageRequiresX86")]
+        [TestCase("RunAsX86")]
+        public void X86AssemblyWithUnknownTargetIsRefusedWithTheReasonInA64BitProcess(string settingName)
+        {
+            var package = CreatePackage(CURRENT_RUNTIME.FullName);
+            package.RemoveSetting(SettingDefinitions.ImageTargetFrameworkName, false);
+            package.AddSetting(settingName, true, false);
+
+            AssertIsRefused(package, Environment.Is64BitProcess ? "X86" : "target framework is unknown");
+        }
+
         private void AssertIsRefused(TestPackage package, string expectedReason)
         {
             using (Assert.EnterMultipleScope())

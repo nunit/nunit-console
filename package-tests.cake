@@ -500,14 +500,13 @@ BothRunnerTests.Add(new PackageTest(1, "Net10WPFTest")
 // TESTS OF EXTENSION LISTING
 //////////////////////////////////////////////////////////////////////
 
-// Each runner lists the five bundled agent launchers, plus the one in-process agent for its own
-// runtime: Net462InProcessTestAgent for the standard runner, Net10InProcessTestAgent for the
-// .NET runner.
+// Each runner lists the five bundled agent launchers. The space after the name keeps the
+// AgentLaunchers extension point out of the count.
 BothRunnerTests.Add(new PackageTest(1, "NoExtensionsInstalled")
 {
     Description = "List Extensions shows only our agent launchers",
     Arguments = "--list-extensions",
-    ExpectedOutput = new[] { Contains("Extension: NUnit.Engine.Agents.", exactly: 6) }
+    ExpectedOutput = new[] { Contains("AgentLauncher ", exactly: 5) }
 });
 
 StandardRunnerTests.Add(new PackageTest(1, "ExtensionsInstalledFromAddedDirectory")
@@ -515,7 +514,7 @@ StandardRunnerTests.Add(new PackageTest(1, "ExtensionsInstalledFromAddedDirector
     Description = "List Extensions shows extension from added directory",
     Arguments = "--extensionDirectory fakes/net462 --list-extensions",
     ExpectedOutput = new[] {
-        Contains("Extension: NUnit.Engine.Agents.", exactly: 6),
+        Contains("AgentLauncher ", exactly: 5),
         Contains("Extension: NUnit.Engine.Fakes.", exactly: 9),
         // Version3Extension is made for a version of extensibility before 4.0
         Contains("Status: Error, Disabled", exactly: 1),
@@ -528,7 +527,7 @@ NetCoreRunnerTests.Add(new PackageTest(1, "ExtensionsInstalledFromAddedDirectory
     Description = "List Extensions shows extension from added directory",
     Arguments = "--extensionDirectory fakes/netstandard2.0 --list-extensions",
     ExpectedOutput = new[] {
-        Contains("Extension: NUnit.Engine.Agents.", exactly: 6),
+        Contains("AgentLauncher ", exactly: 5),
         Contains("Extension: NUnit.Engine.Fakes.", exactly: 9),
         // Version3Extension is made for a version of extensibility before 4.0
         Contains("Status: Error, Disabled", exactly: 1),

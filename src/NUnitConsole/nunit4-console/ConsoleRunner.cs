@@ -129,7 +129,7 @@ namespace NUnit.ConsoleRunner
         }
 
         // The extensions the console lists, including those hosted by agents.
-        // Building it reads an agent's assembly, so it is built only when needed.
+        // Building it searches for extensions again, so it is built only when needed.
         private ExtensionListing ExtensionList => _extensionList ??=
             new ExtensionListing(_extensionService, _engine.ExtensionDirectories, _enabledExtensions, _disabledExtensions);
 

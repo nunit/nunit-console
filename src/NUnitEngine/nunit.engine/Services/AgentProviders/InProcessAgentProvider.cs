@@ -73,8 +73,7 @@ namespace NUnit.Engine.Services
             if (requestedType.Length > 0 && !typeMatches)
                 return false;
 
-            return package.Settings.HasSetting(SettingDefinitions.ImageTargetFrameworkName)
-                && GetRefusalReason(package) is null;
+            return GetRefusalReason(package) is null;
         }
 
         public ITestAgent GetAgent(TestPackage package)
@@ -101,14 +100,18 @@ namespace NUnit.Engine.Services
         #region Helper Methods
 
         /// <summary>
-        /// Explains why an assembly can't run in the current process. Returns null
-        /// if it can, or if its target framework isn't known.
+        /// Explains why an assembly can't run in the current process, or returns null if it can.
         /// </summary>
         internal static string? GetRefusalReason(TestPackage package)
         {
+            bool requiresX86 = package.Settings.GetValueOrDefault(SettingDefinitions.ImageRequiresX86)
+                || package.Settings.GetValueOrDefault(SettingDefinitions.RunAsX86);
+            if (requiresX86 && Environment.Is64BitProcess)
+                return "It requires X86, which can't run in the current 64-bit process.";
+
             string targetName = package.Settings.GetValueOrDefault(SettingDefinitions.ImageTargetFrameworkName);
             if (targetName.Length == 0)
-                return null;
+                return "Its target framework is unknown.";
 
             var target = new FrameworkName(targetName);
             bool canLoad = target.Identifier == AGENT_RUNTIME.Identifier;
@@ -117,15 +120,10 @@ namespace NUnit.Engine.Services
             // can load any 4.x target, so the version is only compared for .NET.
             canLoad &= target.Version <= AGENT_RUNTIME.Version;
 #endif
-            if (!canLoad)
-                return $"It targets {targetName}, which can't run in the current {RUNTIME_DISPLAY_NAME} process.";
 
-            bool requiresX86 = package.Settings.GetValueOrDefault(SettingDefinitions.ImageRequiresX86)
-                || package.Settings.GetValueOrDefault(SettingDefinitions.RunAsX86);
-            if (requiresX86 && Environment.Is64BitProcess)
-                return "It requires X86, which can't run in the current 64-bit process.";
-
-            return null;
+            return canLoad
+                ? null
+                : $"It targets {targetName}, which can't run in the current {RUNTIME_DISPLAY_NAME} process.";
         }
 
         #endregion
