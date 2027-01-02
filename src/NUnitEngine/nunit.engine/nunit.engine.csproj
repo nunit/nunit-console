@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <PackageReference Include="NUnit.Common" />
+    <PackageReference Include="NUnit.Agent.Core" />
   </ItemGroup>
 
   <ItemGroup>

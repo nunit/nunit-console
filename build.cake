@@ -70,6 +70,7 @@ PackageDefinition NUnitEnginePackage = new NuGetPackage(
         HasDirectory("lib/net10.0").WithFile("nunit.engine.dll"),
         HasDependency("NUnit.Engine.Api"),
         HasDependency("NUnit.Common"),
+        HasDependency("NUnit.Agent.Core"),
         HasDependency("NUnit.Extensibility")
     },
     symbols: new PackageCheck[]
@@ -102,7 +103,7 @@ PackageDefinition NUnitConsoleRunnerNuGetPackage = new NuGetPackage(
     description: RUNNER_DESCRIPTION,
     checks: new PackageCheck[] {
         HasFiles("LICENSE.txt", "NOTICES.txt", "nunit_256.png"),
-        HasDirectory("tools").WithFiles("nunit-console.exe", "nunit-console.exe.config", "nunit.engine.api.dll", "nunit.extensibility.dll", "nunit.extensibility.api.dll", "nunit.common.dll", "nunit.engine.dll", "testcentric.metadata.dll"),
+        HasDirectory("tools").WithFiles("nunit-console.exe", "nunit-console.exe.config", "nunit.engine.api.dll", "nunit.extensibility.dll", "nunit.extensibility.api.dll", "nunit.common.dll", "nunit.agent.core.dll", "nunit.engine.dll", "testcentric.metadata.dll"),
         HasDependencies(KnownExtensions.BundledNuGetAgents)
     },
     testRunner: new ConsoleRunnerSelfTester(BuildSettings.NuGetTestDirectory
@@ -123,6 +124,7 @@ var NUnitConsoleRunnerDotNetToolPackage = new IsolatedDotNetToolPackage(
             "nunit-netcore-console.dll", "nunit-netcore-console.dll.config", "nunit-netcore-console.exe",
             "nunit-netcore-console.runtimeconfig.json", "DotnetToolSettings.xml",
             "NUnit.Common.dll", "NUnit.Engine.Api.dll", "nunit.engine.dll",
+            "nunit.agent.core.dll", "Microsoft.Extensions.DependencyModel.dll",
             "NUnit.Extensibility.Api.dll", "NUnit.Extensibility.dll", "TestCentric.Metadata.dll")
     }.Concat(KnownExtensions.BundledAgents.Select(agent =>
         HasDirectory($"{NETCORE_TOOL_DIR}/{agent.NuGetPackage.Id}/tools/agent").WithFile("nunit.agent.core.dll")))
@@ -217,7 +219,7 @@ PackageDefinition NUnitConsoleRunnerChocolateyPackage = new ChocolateyPackage(
                 "../../LICENSE.txt", "../../NOTICES.txt", "../../choco/VERIFICATION.txt",
                 "net462/nunit-console.exe", "net462/nunit-console.exe.config",
                 "net462/nunit.engine.dll", "net462/nunit.extensibility.dll", "net462/nunit.extensibility.api.dll",
-                "net462/nunit.common.dll", "net462/nunit.engine.api.dll", "net462/testcentric.metadata.dll") )
+                "net462/nunit.common.dll", "net462/nunit.agent.core.dll", "net462/nunit.engine.api.dll", "net462/testcentric.metadata.dll") )
         .WithDependencies(KnownExtensions.BundledChocolateyAgents),
     // Keeping separate check for dependencies until PackageContent automatic verification handles them
     checks: new PackageCheck[] {

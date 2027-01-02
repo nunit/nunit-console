@@ -23,7 +23,7 @@ namespace NUnit.Engine.Services
 
         private static readonly FrameworkName AGENT_RUNTIME = IS_NETFX_BUILD
             ? new FrameworkName(".NETFramework", new Version(4, 6, 2))
-            : new FrameworkName(".NETCoreApp", new Version(10, 0));
+            : new FrameworkName(".NETCoreApp", new Version(Environment.Version.Major, Environment.Version.Minor));
 
         private static readonly TestCaseData[] TargetRuntimes =
         [
@@ -47,17 +47,13 @@ namespace NUnit.Engine.Services
         ];
 
         private InProcessAgentProvider _provider;
-        private ExtensionService _extensionService;
+
         [SetUp]
         public void Setup()
         {
             var context = new ServiceContext();
             _provider = new InProcessAgentProvider();
-
-            _extensionService = new ExtensionService();
-            context.Add(_extensionService);
             context.Add(_provider);
-            // Starting the ExtensionService finds and installs all extensions.
             context.ServiceManager.StartServices();
         }
 
@@ -65,19 +61,6 @@ namespace NUnit.Engine.Services
         public void TearDown()
         {
             _provider.Dispose();
-            _extensionService.StopService();
-            _extensionService.Dispose();
-        }
-
-        [Test]
-        public void StartService_WithoutExtensionService_ThrowsAndSetsErrorStatus()
-        {
-            var context = new ServiceContext();
-            var provider = new InProcessAgentProvider();
-            context.Add(provider);
-
-            Assert.That(() => provider.StartService(), Throws.TypeOf<NUnitEngineException>());
-            Assert.That(provider.Status, Is.EqualTo(ServiceStatus.Error));
         }
 
         [Test, Order(1)]
@@ -87,30 +70,6 @@ namespace NUnit.Engine.Services
             Assert.That(agents, Has.Count.EqualTo(1));
             Assert.That(agents[0].AgentType, Is.EqualTo(TestAgentType.InProcess));
             Assert.That(agents[0].TargetRuntime, Is.EqualTo(AGENT_RUNTIME));
-        }
-
-        [Test]
-        public void DisabledAgentIsUnavailableUntilReenabled()
-        {
-            var package = CreateCompatiblePackage();
-            var nodes = _extensionService.GetExtensionNodes("/NUnit/Engine/InProcessAgents")
-                .Where(node => node.GetValues("TargetFramework").Contains(AGENT_RUNTIME.FullName)).ToArray();
-            Assert.That(nodes, Is.Not.Empty);
-            Assert.That(_provider.AvailableAgents, Has.Count.EqualTo(1));
-
-            foreach (var node in nodes)
-                _extensionService.EnableExtension(node.TypeName, false);
-
-            Assert.That(_provider.AvailableAgents, Is.Empty);
-            Assert.That(_provider.GetAgentsForPackage(package), Is.Empty);
-            Assert.That(_provider.IsAgentAvailable(package), Is.False);
-            Assert.That(() => _provider.GetAgent(package), Throws.InvalidOperationException);
-
-            foreach (var node in nodes)
-                _extensionService.EnableExtension(node.TypeName, true);
-
-            Assert.That(_provider.AvailableAgents, Has.Count.EqualTo(1));
-            Assert.That(_provider.IsAgentAvailable(package), Is.True);
         }
 
         [TestCaseSource(nameof(TargetRuntimes))]

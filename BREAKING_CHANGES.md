@@ -18,7 +18,7 @@ There are two builds of the console runner. `nunit-console` runs under .NET Fram
 This is the platform the runner itself uses. Your tests may target other platforms, depending on the agents you have installed.
 
 ### Pluggable Agents
-There are no longer built-in agents. All agents are now pluggable extensions and may be installed and uninstalled separately. In order to simplify things for the general user, the console runner comes with several bundled agents. The following agents are included:
+There are no longer built-in agents for running tests in a separate process. Those agents are now pluggable extensions and may be installed and uninstalled separately. In order to simplify things for the general user, the console runner comes with several bundled agents. The following agents are included:
 
 * .NET Framework 4.6.2 Pluggable Agent
 * .NET 8.0 Pluggable Agent
@@ -59,9 +59,10 @@ Various options have been removed or changed in some way.
 ### Running Tests in Process
 By default, each test assembly runs in a separate agent process. Use `--inprocess` to run tests in the console's own process.
 
-In-process execution now uses an agent, just as separate processes do. The bundled .NET Framework 4.6.2 and .NET 10.0 agents support it. Tests can only run in process if the runner itself can load them:
+In-process execution is built into the engine, so it doesn't depend on any agent package. Tests can only run in process if the runner itself can load them:
 * `nunit-console` runs only .NET Framework tests in process.
-* `nunit-netcore-console` runs only .NET Core and .NET tests in process, and is only guaranteed to run those targeting .NET 10.0 or lower.
+* `nunit-netcore-console` runs only .NET Core and .NET tests in process, and only those targeting the version of .NET it is running on or lower. That is normally .NET 10.0.
+* Tests that require X86 can't run in a 64-bit runner process.
 
 ### Explore Reports Tests That Are Not Runnable
 `--explore` now lists on stderr the tests the framework marked as not runnable, such as test cases whose `TestCaseSource` threw, with the reason and any stack trace. It also returns the code a run of the same tests would return: the number of such tests, or `-4` (`INVALID_TEST_FIXTURE`) if a fixture is not runnable, or `-2` (`INVALID_ASSEMBLY`) if an assembly is not. Previously it always returned `0`. Stdout and any requested explore output files are unchanged.
@@ -100,7 +101,7 @@ The constructor for `TestPackage(string fileName)` no longer exists. Instead, `n
 The engine package no longer comes with any agents. Authors of runners should reference packages for any agents they wish to use along with the engine itself.
 
 ### Process Model
-The `ProcessModel` setting has been removed. To run tests in process, set `RequestedAgentType` to `InProcess` and reference the package for an agent that supports it.
+The `ProcessModel` setting has been removed. To run tests in process, set `RequestedAgentType` to `InProcess`. No agent package is needed.
 
 ### Engine Services
 The `UserSettings` and `RecentFiles` services have been removed from the engine. This is only a breaking change for authors of 3rd party runners using those engine services. Runners should manage their own settings, which is what the console runner now does, making the change transparent to users of the runner.
@@ -133,7 +134,7 @@ Test assemblies are now loaded for each operation that needs them and released w
 * Static initializers in the test assemblies are normally executed again each time the assemblies are loaded.
 * The `DisposeRunners` setting is obsolete and has no effect.
 
-There is one exception. When .NET tests are run in process, the assemblies stay loaded and the files stay locked until the program ends. Changes to the assemblies aren't picked up, and static initializers aren't executed again. See [nunit/NUnit.Agent.Core#25](https://github.com/nunit/NUnit.Agent.Core/issues/25). This doesn't apply to .NET Framework tests run in process, which are loaded in a separate `AppDomain`.
+There is one exception. When .NET tests are run in process, the assemblies stay loaded and the files stay locked until `Unload` or `Reload` is called or the runner is disposed. An assembly that contains a generic test method stays locked until the program ends. This doesn't apply to .NET Framework tests run in process, which are loaded in a separate `AppDomain`.
 
 ### Extension Service
 In order to better isolate `NUnit.Extensibility`, `IExtensionService` no longer uses types from the extensibility API:

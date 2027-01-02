@@ -14,7 +14,7 @@ Chocolatey and GitHub. Every other build of `main` goes only to our MyGet feed, 
 - **Release only what has changed.** If a repository has no changes to release, keep using its
   current public version. The agents and the console include our libraries' DLLs, so a change
   in a library counts as a change in them. For example, a fix in NUnit.Agent.Core reaches users only
-  when the agents are released again.
+  when the agents are released again or, for tests run in-process, when the engine and console are.
 - **Never reuse a version.** Once a package is on nuget.org or Chocolatey, any change to it needs
   a new version.
 

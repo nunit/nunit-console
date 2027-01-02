@@ -42,6 +42,7 @@
     <file src="net462/nunit.extensibility.dll" target="tools" />
     <file src="net462/nunit.extensibility.api.dll" target="tools" />
     <file src="net462/nunit.common.dll" target="tools" />
+    <file src="net462/nunit.agent.core.dll" target="tools" />
     <file src="net462/nunit.engine.dll" target="tools" />
     <file src="net462/nunit.engine.pdb" target="tools" />
     <file src="net462/testcentric.metadata.dll" target="tools" />

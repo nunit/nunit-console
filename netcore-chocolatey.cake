@@ -21,7 +21,7 @@ public class NetCoreChocolateyPackage : ChocolateyPackage
             {
                 HasDirectory("tools").WithFiles("nunit-netcore-console.exe", "nunit-netcore-console.dll",
                     "nunit-netcore-console.runtimeconfig.json", "nunit-netcore-console.deps.json",
-                    "nunit.engine.dll", "LICENSE.txt", "NOTICES.txt", "VERIFICATION.txt"),
+                    "nunit.engine.dll", "nunit.agent.core.dll", "LICENSE.txt", "NOTICES.txt", "VERIFICATION.txt"),
                 HasDependencies(KnownExtensions.BundledChocolateyAgents)
             },
             testRunner: testRunner, tests: tests)
